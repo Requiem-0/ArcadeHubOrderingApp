@@ -26,18 +26,25 @@ class PosRepository {
           .map((p) => ProductModel.fromJson(p as Map<String, dynamic>))
           .toList();
 
-      // Products carry their category as an id; the names ("Drinks") live in
-      // a separate list. Swap ids for names so menus can filter on them.
-      final categories = await getCategories(businessId: targetBizId);
-      final names = {for (final c in categories) c.id: c.name};
-      return [
-        for (final p in products)
-          names.containsKey(p.category) ? p.withCategory(names[p.category]!) : p,
-      ];
+      return _withCategoryNames(products, targetBizId);
     } catch (e) {
       dev.log('API catalog fetch error: $e', name: 'PosRepository');
       rethrow;
     }
+  }
+
+  /// Products carry their categories as ids; the names ("Drinks") live in a
+  /// separate list. Swap ids for names so screens can filter on them.
+  Future<List<ProductModel>> _withCategoryNames(
+    List<ProductModel> products,
+    String businessId,
+  ) async {
+    final categories = await getCategories(businessId: businessId);
+    final names = {for (final c in categories) c.id: c.name};
+    return [
+      for (final p in products)
+        p.withCategories([for (final c in p.allCategories) names[c] ?? c]),
+    ];
   }
 
   /// Fetch product categories
@@ -109,7 +116,8 @@ class PosRepository {
       final rawMap = (response is Map && response['product'] != null)
           ? response['product']
           : response;
-      return ProductModel.fromJson(rawMap as Map<String, dynamic>);
+      final product = ProductModel.fromJson(rawMap as Map<String, dynamic>);
+      return (await _withCategoryNames([product], targetBizId)).first;
     } catch (_) {
       // This used to hand back an unrelated product for an unknown id.
       rethrow;

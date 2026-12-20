@@ -69,6 +69,10 @@ ROAD_KIND = {"primary": 0, "secondary": 1, "tertiary": 1,
              "residential": 2, "service": 3}
 GROUND_KIND = {"parking": 0}
 
+# Roads drawn as a different class than OSM tags them. Pragati Marg is the
+# venue's other frontage, so it gets New Road's width and centre-line dashes.
+ROAD_CLASS_OVERRIDES = {108166112: "primary"}
+
 # How far apart two labels must sit once projected, in screen metres. Below
 # this they overlap and the map turns into a wall of text.
 LABEL_GAP = 26.0
@@ -84,14 +88,16 @@ K = math.sqrt(0.5)
 # New Road is a divided road, so its label sits on the median between the two
 # carriageways rather than snapping onto one of them. Pragati Marg runs close
 # past the venue, so its label reads away from the building.
+# Anchors are chosen for the home card, which shows only the block around the
+# venue: a name further down its road is true but off the card.
 ROAD_LABELS = [
-    ("New Road", (24622459, 1390448739), (17.0, 38.0), False, 0),
-    ("Pragati Marg", (108166112,), (-52.0, 18.0), True, 1),
+    ("New Road", (24622459, 1390448739), (17.0, -13.5), False, 0),
+    ("Pragati Marg", (108166112,), (4.0, 23.3), True, 0),
 ]
-# (label, OSM way id, alignment: -1 left of the dot, 0 under it, 1 right of it).
-# Places people give directions by. Bhat-Bhateni sits at the back of the tile
-# where the venue pin rises, so it reads leftward. The hospital is on the right
-# edge of the tile, where text reading outward would run off the card.
+# (label, OSM way id, alignment — kept for the road names; landmark names are
+# drawn centred over their own dot whatever this says).
+# Places people give directions by, most useful first: the card shows the
+# first few, the full sheet shows them all.
 LANDMARKS = [
     ("Bhat-Bhateni", 240404776, -1),
     ("Mantra Thakali", 417496459, -1),
@@ -100,7 +106,6 @@ LANDMARKS = [
     ("Cherisma Emporium", 415725856, 0),
     ("Nawadurga Furniture", 415725851, 0),
     ("Bro Bakery", 420495828, 1),
-    ("Juju Wears", 420481258, 0),
 ]
 
 OUT = Path(__file__).resolve().parents[1] / "lib/features/home/venue_map/venue_map_data.dart"
@@ -141,6 +146,22 @@ def signed_area(poly):
 
 def inside_tile(p, margin=1.5):
     return abs(p[0]) <= TILE_HALF - margin and abs(p[1]) <= TILE_HALF - margin
+
+
+def area_centroid(poly):
+    """The middle of a polygon by area, which is where a name belongs: a mean
+    of the corners drifts toward whichever side has the most of them."""
+    a = cx = cy = 0.0
+    for i, (x1, y1) in enumerate(poly):
+        x2, y2 = poly[(i + 1) % len(poly)]
+        f = x1 * y2 - x2 * y1
+        a += f
+        cx += (x1 + x2) * f
+        cy += (y1 + y2) * f
+    if abs(a) < 1e-9:
+        return (sum(p[0] for p in poly) / len(poly),
+                sum(p[1] for p in poly) / len(poly))
+    return (cx / (3 * a), cy / (3 * a))
 
 
 def point_in_poly(p, poly):
@@ -279,6 +300,7 @@ def main():
         hw = w.get("tags", {}).get("highway")
         if hw not in ROAD_WIDTH:
             continue
+        hw = ROAD_CLASS_OVERRIDES.get(w["id"], hw)
         pts = [to_grid(p) for p in w["geometry"]]
         run = []
         for a, b in zip(pts, pts[1:]):
@@ -360,15 +382,15 @@ def main():
         for w in ways:
             if w["id"] == way_id:
                 pts = [to_grid(p) for p in w["geometry"]]
-                # Big shops run off the tile. Anchoring on the raw centroid
-                # floats the name out over the middle of the map, away from
-                # the part of the building you can see — and in Bhat-Bhateni's
-                # case, straight under the venue pin. Use the piece that is
-                # on the tile.
+                # Big shops run off the tile, so the dot goes in the middle
+                # of the piece that is on it. Names are drawn over their dot
+                # now, not beside it, so a dot near the venue pin is no longer
+                # a problem to be nudged away from.
                 shown = clip_polygon(pts) or pts
-                c = (sum(p[0] for p in shown) / len(shown),
-                     sum(p[1] for p in shown) / len(shown))
-                c = away_from_pin(shown, c)
+                c = area_centroid(shown)
+                if not point_in_poly(c, shown):
+                    # An L-shaped block can have its centroid in the notch.
+                    c = away_from_pin(shown, c)
                 if inside_tile(c, margin=6) and not too_close(c, taken):
                     landmarks.append((name, c, align, roof_height.get(w["id"], 0.0)))
                     taken.append(on_screen(c))

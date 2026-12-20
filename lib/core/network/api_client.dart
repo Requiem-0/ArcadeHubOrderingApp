@@ -41,11 +41,15 @@ class ApiClient {
     return _cachedToken;
   }
 
+  /// Saved copy of the signed-in customer's bookings.
+  static const String bookingsCacheKey = 'arcade_hub_cached_bookings';
+
   /// Save token to in-memory cache and SharedPreferences
   Future<void> setToken(String token) async {
     _cachedToken = token;
     try {
       final prefs = await SharedPreferences.getInstance();
+      await prefs.remove(bookingsCacheKey);
       await prefs.setString(_tokenKey, token);
     } catch (_) {}
   }
@@ -56,6 +60,7 @@ class ApiClient {
     try {
       final prefs = await SharedPreferences.getInstance();
       await prefs.remove(_tokenKey);
+      await prefs.remove(bookingsCacheKey);
     } catch (_) {}
   }
 
@@ -214,7 +219,9 @@ class ApiClient {
 
     final message = (bodyJson is Map && bodyJson['message'] != null)
         ? bodyJson['message'].toString()
-        : 'HTTP Error $status';
+        : (bodyJson is Map && bodyJson['error'] != null)
+            ? bodyJson['error'].toString()
+            : 'HTTP Error $status';
 
     throw ApiException(message, statusCode: status, body: bodyJson);
   }

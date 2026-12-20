@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import '../../../core/brandkit/app_theme_colors.dart';
@@ -71,8 +72,12 @@ const Rect _terrace = Rect.fromLTRB(_planLeft, 0, _hallLeft, _planH);
 const double _area51Bottom = 3.4;
 const double _hookahTop = 9.8;
 const Rect _area51 = Rect.fromLTRB(_planLeft, 0, _hallLeft, _area51Bottom);
-const Rect _outdoorRestro =
-    Rect.fromLTRB(_planLeft, _area51Bottom, _hallLeft, _hookahTop);
+const Rect _outdoorRestro = Rect.fromLTRB(
+  _planLeft,
+  _area51Bottom,
+  _hallLeft,
+  _hookahTop,
+);
 const Rect _hookah = Rect.fromLTRB(_planLeft, _hookahTop, _hallLeft, _planH);
 
 /// The Hookah Bar has no zone of its own in the app, and the venue calls it
@@ -84,8 +89,12 @@ const double _easyRoomBottom = 10.5;
 
 /// The Easy Room: the full width of the wing, directly beyond the elevator.
 /// You reach it by passing the side of the shaft.
-const Rect _easyRoom =
-    Rect.fromLTRB(_wingLeft, _wingBottom, _planW, _easyRoomBottom);
+const Rect _easyRoom = Rect.fromLTRB(
+  _wingLeft,
+  _wingBottom,
+  _planW,
+  _easyRoomBottom,
+);
 // Both rooms run wall to wall along the back: the Party Room out to the
 // terrace wall, the Play Room across to the service wing.
 const Rect _partyRoom = Rect.fromLTRB(_hallLeft, 0, 10.8, 3.75);
@@ -98,10 +107,50 @@ const Rect _indoorRestro = Rect.fromLTRB(
   _planH,
 );
 const Rect _washroom = Rect.fromLTRB(_wingLeft, 0, _planW, 1.8);
+
+/// The rooms that open a zone when tapped, and the zone each one opens.
+/// Smaller areas come first, so the bar standing on the hall floor wins the
+/// tap over the hall around it. Rooms with no zone of their own — the Hookah
+/// Bar, the washroom, the lift — are not in here and do not respond.
+const List<(String, Rect)> _zoneAreas = [
+  // The green floor around the bar, from _barCentre and _barZone.
+  ('sportsbar', Rect.fromLTRB(5.5, 4.9, 9.0, 8.4)),
+  ('partyroom', _partyRoom),
+  ('playroom', _playRoom),
+  ('area51', _area51),
+  ('easyroom', _easyRoom),
+  ('rooftop', _indoorRestro),
+  ('rooftop', _outdoorRestro),
+];
+
+/// The zone under [point], or null where the tap lands on a room that has no
+/// page of its own. [size] is the size the plan is drawn at.
+@visibleForTesting
+String? floorPlanZoneAt(Offset point, Size size) {
+  final f = _PlanFrame(size);
+  for (final (id, r) in _zoneAreas) {
+    final quad = Path()
+      ..addPolygon([
+        f.project(r.left, r.top),
+        f.project(r.right, r.top),
+        f.project(r.right, r.bottom),
+        f.project(r.left, r.bottom),
+      ], true);
+    if (quad.contains(point)) return id;
+  }
+  return null;
+}
+
+/// Where a zone's room sits on screen, for tests and for aiming a tap.
+@visibleForTesting
+Offset floorPlanZoneCentre(String id, Size size) {
+  final r = _zoneAreas.firstWhere((z) => z.$1 == id).$2;
+  return _PlanFrame(size).project(r.center.dx, r.center.dy);
+}
+
 /// A tenth shorter than the mini golf course beside it, and starting level
 /// with it, so the two read as a pair.
-final Rect _stair =
-    Rect.fromLTRB(10.75, 5.85, 10.75 + _golf.width * 0.9, 7.7);
+final Rect _stair = Rect.fromLTRB(10.75, 5.85, 10.75 + _golf.width * 0.9, 7.7);
 const double _elevatorLeft = 24.2;
 const double _elevatorTop = 5.85;
 
@@ -113,6 +162,7 @@ const Rect _elevator = Rect.fromLTRB(
   25.5,
   _wingBottom,
 );
+
 /// Square to the Indoor Restro's front wall, running out into the hall. It
 /// ends on the wall's centre line, so it meets the wall squarely instead of
 /// poking out the far side of it into the Restro.
@@ -267,6 +317,16 @@ class _FloorPlanSheetState extends State<_FloorPlanSheet>
     super.dispose();
   }
 
+  /// A tap on a room opens that zone's page. The plan has done its job by
+  /// then, so it closes behind it rather than sitting under the page.
+  void _openZoneAt(Offset point, Size size) {
+    final id = floorPlanZoneAt(point, size);
+    if (id == null) return;
+    final router = GoRouter.of(context);
+    Navigator.of(context).pop();
+    router.push('/experience/$id');
+  }
+
   @override
   Widget build(BuildContext context) {
     final colors = context.appColors;
@@ -323,12 +383,21 @@ class _FloorPlanSheetState extends State<_FloorPlanSheet>
                 // The floor is wide, so small labels need a closer look.
                 child: InteractiveViewer(
                   maxScale: 4,
-                  child: AnimatedBuilder(
-                    animation: _build,
-                    builder: (context, _) => CustomPaint(
-                      painter: _FloorPlanPainter(
-                        palette: palette,
-                        progress: _build.value,
+                  child: LayoutBuilder(
+                    builder: (context, constraints) => GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onTapUp: (details) => _openZoneAt(
+                        details.localPosition,
+                        constraints.biggest,
+                      ),
+                      child: AnimatedBuilder(
+                        animation: _build,
+                        builder: (context, _) => CustomPaint(
+                          painter: _FloorPlanPainter(
+                            palette: palette,
+                            progress: _build.value,
+                          ),
+                        ),
                       ),
                     ),
                   ),
@@ -339,7 +408,8 @@ class _FloorPlanSheetState extends State<_FloorPlanSheet>
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 8),
               child: Text(
-                'Stairs or elevator to the 4th floor. Pinch to zoom.',
+                'Tap a zone to see what is in it. Pinch to zoom.\n'
+                'Stairs or elevator to the 4th floor.',
                 style: GoogleFonts.dmSans(
                   fontSize: 13,
                   height: 1.4,
@@ -411,24 +481,24 @@ class _PlanPalette {
   );
 
   static const light = _PlanPalette(
-    paper: Color(0xFFF1F1F4),
-    slabTop: Color(0xFFFBFBFD),
-    slabLit: Color(0xFFDDDDE3),
-    slabShade: Color(0xFFC9C9D1),
+    paper: Color(0xFFF4F5F8),
+    slabTop: Color(0xFFFFFFFF),
+    slabLit: Color(0xFFCBD5E1),
+    slabShade: Color(0xFF94A3B8),
     tileLine: Color(0x0F000000),
     deckLine: Color(0x1A000000),
     wallTop: Color(0xFFFFFFFF),
-    wallLit: Color(0xFFE2E2E8),
-    wallShade: Color(0xFFCACAD3),
-    symbolLabel: Color(0xFF63636B),
-    amenity: Color(0xFF7D8BA3),
-    pit: Color(0xFF6E6E7A),
-    stepTop: Color(0xFFE9E9EF),
-    rail: Color(0xFF55555E),
-    turf: Color(0xFF5DB477),
-    turfStripe: Color(0xFF6BC084),
-    flag: Color(0xFFD62828),
-    floorTint: 0.32,
+    wallLit: Color(0xFFCBD5E1),
+    wallShade: Color(0xFF94A3B8),
+    symbolLabel: Color(0xFF1E293B),
+    amenity: Color(0xFF334155),
+    pit: Color(0xFFE2E4E9),
+    stepTop: Color(0xFFF1F5F9),
+    rail: Color(0xFF64748B),
+    turf: Color(0xFF34D399),
+    turfStripe: Color(0xFF10B981),
+    flag: Color(0xFFDC2626),
+    floorTint: 0.28,
     isDark: false,
   );
 
@@ -642,12 +712,7 @@ class _FloorPlanPainter extends CustomPainter {
         restro,
         0.39,
       ),
-      (
-        _rect(f, _hookah),
-        _rect(f, _hookah.deflate(0.28)),
-        _hookahColour,
-        0.43,
-      ),
+      (_rect(f, _hookah), _rect(f, _hookah.deflate(0.28)), _hookahColour, 0.43),
       (
         _rect(f, _indoorRestro),
         _rect(f, _indoorRestro.deflate(0.34)),
@@ -844,11 +909,7 @@ class _FloorPlanPainter extends CustomPainter {
       rise: 1 - t,
     );
 
-    note(
-      'Hookah Bar',
-      Offset(_hookah.center.dx, _hookah.center.dy),
-      size: 0.6,
-    );
+    note('Hookah Bar', Offset(_hookah.center.dx, _hookah.center.dy), size: 0.6);
     note('Stairs', Offset(_stair.center.dx, 6.8));
     // Just in front of the counter: further forward, the Indoor Restro's wall
     // rises over it; further left, it runs into the Stairs label.

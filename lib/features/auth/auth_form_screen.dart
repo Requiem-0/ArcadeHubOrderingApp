@@ -5,9 +5,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../core/utils/app_toast.dart';
 import '../../core/brandkit/app_breakpoints.dart';
-import '../../core/brandkit/app_colors.dart';
 import '../../core/brandkit/app_text_styles.dart';
 import '../../core/brandkit/app_theme.dart';
+import '../../core/brandkit/app_theme_colors.dart';
 import '../../core/network/api_client.dart';
 import '../../core/repositories/auth_repository.dart';
 import '../../shared/widgets/primary_button.dart';
@@ -142,8 +142,10 @@ class _AuthFormScreenState extends ConsumerState<AuthFormScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final colors = context.appColors;
+
     return Scaffold(
-      backgroundColor: AppColors.scaffoldLight,
+      backgroundColor: colors.scaffold,
       body: SafeArea(
         child: SingleChildScrollView(
           padding: EdgeInsets.symmetric(horizontal: context.gutter, vertical: 24),
@@ -152,31 +154,32 @@ class _AuthFormScreenState extends ConsumerState<AuthFormScreen> {
             children: [
               IconButton(
                 onPressed: () => context.go(widget.backRoute),
-                icon: const Icon(Icons.arrow_back_ios_new_rounded,
-                    color: AppColors.textLight),
+                icon: Icon(Icons.arrow_back_ios_new_rounded,
+                    color: colors.textPrimary),
                 style: IconButton.styleFrom(
-                  backgroundColor: AppColors.surfaceLight,
+                  backgroundColor: colors.cardElevated,
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(AppTheme.radiusSM),
+                    side: BorderSide(color: colors.border),
                   ),
                 ),
               ),
               const SizedBox(height: 32),
-              Text(widget.title, style: AppTextStyles.headingXL(AppColors.textLight)),
+              Text(widget.title, style: AppTextStyles.headingXL(colors.textPrimary)),
               const SizedBox(height: 8),
-              Text(widget.subtitle, style: AppTextStyles.bodyM(AppColors.textMutedLight)),
+              Text(widget.subtitle, style: AppTextStyles.bodyM(colors.textMuted)),
               const SizedBox(height: 32),
 
               for (final f in widget.fields) ...[
                 Text(
                   f.label.toUpperCase(),
-                  style: AppTextStyles.label(AppColors.textMutedLight),
+                  style: AppTextStyles.label(colors.textMuted),
                 ),
                 const SizedBox(height: 6),
                 TextField(
                   controller: _ctrls[f.key],
                   obscureText: f.isPassword && !(_pwVis[f.key] ?? false),
-                  style: AppTextStyles.bodyL(AppColors.textLight),
+                  style: AppTextStyles.bodyL(colors.textPrimary),
                   decoration: InputDecoration(
                     hintText: f.placeholder,
                     suffixIcon: f.isPassword
@@ -187,7 +190,7 @@ class _AuthFormScreenState extends ConsumerState<AuthFormScreen> {
                               (_pwVis[f.key] ?? false)
                                   ? Icons.visibility_off_outlined
                                   : Icons.visibility_outlined,
-                              color: AppColors.textMutedLight,
+                              color: colors.textMuted,
                               size: 20,
                             ),
                           )

@@ -62,7 +62,7 @@ class ProfileScreen extends ConsumerWidget {
                   ],
                 ),
                 Material(
-                  color: colors.primaryRed.withValues(alpha: 0.12),
+                  color: colors.card,
                   borderRadius: BorderRadius.circular(12),
                   child: InkWell(
                     onTap: () {
@@ -75,14 +75,15 @@ class ProfileScreen extends ConsumerWidget {
                       decoration: BoxDecoration(
                         borderRadius: BorderRadius.circular(12),
                         border: Border.all(
-                          color: colors.primaryRed.withValues(alpha: 0.35),
+                          color: colors.border,
                           width: 1,
                         ),
+                        boxShadow: colors.cardShadow,
                       ),
                       child: Icon(
-                        Icons.settings_rounded,
+                        Icons.settings_outlined,
                         size: 20,
-                        color: colors.primaryRed,
+                        color: colors.textSecondary,
                       ),
                     ),
                   ),
@@ -167,7 +168,7 @@ class ProfileScreen extends ConsumerWidget {
                 fontSize: 11,
                 fontWeight: FontWeight.w700,
                 letterSpacing: 1.2,
-                color: colors.textMuted.withValues(alpha: 0.7),
+                color: colors.textMuted,
               ),
             ),
             const SizedBox(height: 10),
@@ -440,7 +441,7 @@ class ProfileScreen extends ConsumerWidget {
             address,
             style: GoogleFonts.dmSans(
               fontSize: 11.5,
-              color: colors.textMuted.withValues(alpha: 0.7),
+              color: colors.textMuted,
             ),
             textAlign: TextAlign.center,
           ),
@@ -456,17 +457,22 @@ class ProfileScreen extends ConsumerWidget {
       crossAxisAlignment: CrossAxisAlignment.center,
       children: [
         Container(
-          width: 72,
-          height: 72,
+          width: 76,
+          height: 76,
           decoration: BoxDecoration(
             shape: BoxShape.circle,
-            color: colors.primaryRed.withValues(alpha: 0.1),
+            color: colors.card,
+            border: Border.all(
+              color: colors.border,
+              width: 1.5,
+            ),
+            boxShadow: colors.cardShadow,
           ),
           child: Center(
             child: Icon(
               Icons.person_outline_rounded,
-              size: 32,
-              color: colors.textMuted,
+              size: 34,
+              color: colors.textSecondary,
             ),
           ),
         ),
@@ -474,7 +480,7 @@ class ProfileScreen extends ConsumerWidget {
         Text(
           'Guest',
           style: GoogleFonts.outfit(
-            fontSize: 20,
+            fontSize: 22,
             fontWeight: FontWeight.bold,
             color: colors.textPrimary,
           ),
@@ -484,30 +490,32 @@ class ProfileScreen extends ConsumerWidget {
         Text(
           'Sign in to sync your orders & favourites',
           style: GoogleFonts.dmSans(
-            fontSize: 12.5,
+            fontSize: 13,
             color: colors.textMuted,
           ),
           textAlign: TextAlign.center,
         ),
         const SizedBox(height: 16),
-        ElevatedButton(
+        ElevatedButton.icon(
           onPressed: () {
             HapticFeedback.lightImpact();
             context.push('/login');
           },
+          icon: const Icon(Icons.login_rounded, size: 16, color: Colors.white),
+          label: Text(
+            'Sign In',
+            style: GoogleFonts.dmSans(
+              fontSize: 13.5,
+              fontWeight: FontWeight.w700,
+              color: Colors.white,
+            ),
+          ),
           style: ElevatedButton.styleFrom(
             backgroundColor: colors.primaryRed,
             padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 11),
+            elevation: 0,
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(AppTheme.radiusPill),
-            ),
-          ),
-          child: Text(
-            'Sign In',
-            style: GoogleFonts.dmSans(
-              fontSize: 13,
-              fontWeight: FontWeight.w600,
-              color: Colors.white,
             ),
           ),
         ),
@@ -536,6 +544,7 @@ class ProfileScreen extends ConsumerWidget {
         child: Container(
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
           decoration: BoxDecoration(
+            color: colors.card,
             borderRadius: BorderRadius.circular(AppTheme.radiusCard),
             border: Border.all(
               color: colors.border,
@@ -550,25 +559,25 @@ class ProfileScreen extends ConsumerWidget {
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
                   Container(
-                    width: 36,
-                    height: 36,
+                    width: 38,
+                    height: 38,
                     decoration: BoxDecoration(
-                      color: accentColor.withValues(alpha: 0.12),
-                      borderRadius: BorderRadius.circular(10),
+                      color: accentColor.withValues(alpha: colors.isDark ? 0.15 : 0.08),
+                      borderRadius: BorderRadius.circular(11),
                       border: Border.all(
-                        color: accentColor.withValues(alpha: 0.25),
+                        color: accentColor.withValues(alpha: colors.isDark ? 0.30 : 0.20),
                         width: 1,
                       ),
                     ),
                     child: Center(
-                      child: Icon(icon, size: 18, color: accentColor),
+                      child: Icon(icon, size: 19, color: accentColor),
                     ),
                   ),
                   Text(
                     count,
                     style: GoogleFonts.outfit(
-                      fontSize: 22,
-                      fontWeight: FontWeight.bold,
+                      fontSize: 24,
+                      fontWeight: FontWeight.w800,
                       color: colors.textPrimary,
                     ),
                   ),
@@ -578,7 +587,7 @@ class ProfileScreen extends ConsumerWidget {
               Text(
                 title,
                 style: GoogleFonts.dmSans(
-                  fontSize: 14.5,
+                  fontSize: 15,
                   fontWeight: FontWeight.w700,
                   color: colors.textPrimary,
                 ),
@@ -587,8 +596,8 @@ class ProfileScreen extends ConsumerWidget {
               Text(
                 subtitle,
                 style: GoogleFonts.dmSans(
-                  fontSize: 11.5,
-                  fontWeight: FontWeight.w400,
+                  fontSize: 12,
+                  fontWeight: FontWeight.w500,
                   color: colors.textMuted,
                 ),
               ),
@@ -622,10 +631,10 @@ class ProfileScreen extends ConsumerWidget {
                 width: 36,
                 height: 36,
                 decoration: BoxDecoration(
-                  color: iconColor.withValues(alpha: 0.12),
+                  color: iconColor.withValues(alpha: colors.isDark ? 0.14 : 0.09),
                   borderRadius: BorderRadius.circular(10),
                   border: Border.all(
-                    color: iconColor.withValues(alpha: 0.25),
+                    color: iconColor.withValues(alpha: colors.isDark ? 0.28 : 0.18),
                     width: 1,
                   ),
                 ),
@@ -642,7 +651,7 @@ class ProfileScreen extends ConsumerWidget {
                       title,
                       style: GoogleFonts.dmSans(
                         fontSize: 14.5,
-                        fontWeight: FontWeight.w600,
+                        fontWeight: FontWeight.w700,
                         color: colors.textPrimary,
                       ),
                     ),
@@ -650,7 +659,7 @@ class ProfileScreen extends ConsumerWidget {
                     Text(
                       subtitle,
                       style: GoogleFonts.dmSans(
-                        fontSize: 11.5,
+                        fontSize: 12,
                         fontWeight: FontWeight.w400,
                         color: colors.textMuted,
                       ),

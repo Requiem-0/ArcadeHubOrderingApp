@@ -8,14 +8,11 @@ import '../../core/brandkit/app_colors.dart';
 import '../../core/brandkit/app_theme_colors.dart';
 import '../../core/constants.dart';
 import '../../features/cart/cart_provider.dart';
-import '../../features/catalogue/data/product_model.dart';
 import '../../shared/widgets/empty_state.dart';
 import '../../shared/widgets/primary_button.dart';
-import '../../shared/widgets/price_text.dart';
-
-import '../../core/repositories/pos_repository.dart';
 import '../../core/repositories/auth_repository.dart';
 import '../../shared/widgets/app_network_image.dart';
+import 'widgets/promo_code_box.dart';
 
 class CartScreen extends ConsumerWidget {
   const CartScreen({super.key});
@@ -95,9 +92,13 @@ class CartScreen extends ConsumerWidget {
     final totalItemCount = ref.watch(cartCountProvider);
 
     final subtotal = ref.watch(cartSubtotalProvider);
-    final discountAmount = activeDiscount
-        ? (subtotal * ((AppConstants.discountPercentage ?? 10) / 100)).roundToDouble()
-        : 0.0;
+    final promo = ref.watch(cartPromoProvider);
+    final discountAmount = promo.totalDiscount > 0
+        ? promo.totalDiscount
+        : (activeDiscount
+            ? (subtotal * ((AppConstants.discountPercentage ?? 10) / 100))
+                .roundToDouble()
+            : 0.0);
     final tax = ref.watch(cartVatProvider);
     final total = ref.watch(cartGrandTotalProvider);
     final isEmpty = items.isEmpty;
@@ -159,7 +160,7 @@ class CartScreen extends ConsumerWidget {
                       padding: EdgeInsets.fromLTRB(context.gutter, 0, context.gutter, 100),
                       children: [
                         // Discount Banner
-                        if (activeDiscount)
+                        if (discountAmount > 0)
                           Container(
                             padding: const EdgeInsets.all(12),
                             margin: const EdgeInsets.only(bottom: 16),
@@ -178,7 +179,9 @@ class CartScreen extends ConsumerWidget {
                                 const SizedBox(width: 10),
                                 Expanded(
                                   child: Text(
-                                    '10% Discount Applied (-NPR ${discountAmount.toInt()})',
+                                    promo.totalDiscount > 0
+                                        ? 'Promo Savings Applied (-NPR ${discountAmount.toStringAsFixed(0)})'
+                                        : '10% Discount Applied (-NPR ${discountAmount.toInt()})',
                                     style: GoogleFonts.dmSans(
                                       fontSize: 13,
                                       fontWeight: FontWeight.bold,
@@ -207,8 +210,12 @@ class CartScreen extends ConsumerWidget {
                               ),
                             )),
 
+                        // Promo / Coupon Code Box
+                        const SizedBox(height: 8),
+                        const PromoCodeBox(),
+
                         // Price summary
-                        const SizedBox(height: 20),
+                        const SizedBox(height: 16),
                         _PriceSummary(
                           subtotal: subtotal,
                           discount: discountAmount,

@@ -610,7 +610,7 @@ class _SectionTitle extends StatelessWidget {
           fontSize: 10,
           fontWeight: FontWeight.w700,
           letterSpacing: 1.2,
-          color: color ?? colors.textMuted.withValues(alpha: 0.8),
+          color: color ?? colors.textMuted,
         ),
       ),
     );

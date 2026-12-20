@@ -117,6 +117,17 @@ void main() {
     expect(zoomOf(tester).entry(0, 0), closeTo(1, 0.001));
   });
 
+  test('every name is on the map from the start', () {
+    // The card opens pulled back far enough to carry every place and street
+    // name, the same as the sheet and the same as when it is pinched out.
+    final near = venueMapNames(detailed: false, wide: false);
+    expect(near.landmarks, greaterThan(3));
+    expect(near.roads, 2);
+
+    expect(venueMapNames(detailed: false, wide: true), near);
+    expect(venueMapNames(detailed: true, wide: false), near);
+  });
+
   testWidgets('the card opens closer in than the sheet', (tester) async {
     // The card is a thumbnail a few centimetres wide: at the sheet's
     // distance the venue reads as one more grey roof among the rest.

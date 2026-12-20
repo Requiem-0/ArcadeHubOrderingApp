@@ -64,29 +64,29 @@ class AppThemeColors extends ThemeExtension<AppThemeColors> {
 
   // ── Elevated Light Mode Palette ───────────────────────────────
   static const light = AppThemeColors(
-    scaffold: Color(0xFFD8D8DC),
+    scaffold: Color(0xFFEFF1F5),
     surface: Color(0xFFFFFFFF),
-    surfaceElevated: Color(0xFFE8E8EC),
+    surfaceElevated: Color(0xFFF1F3F7),
     card: Color(0xFFFFFFFF),
     cardElevated: Color(0xFFFFFFFF),
-    border: Color(0xFFC4C4C8),
-    borderSubtle: Color(0xFFCECED2),
-    textPrimary: Color(0xFF1C1C1E),
-    textSecondary: Color(0xFF3A3A3C),
-    textMuted: Color(0xFF7C7C82),
-    primaryRed: Color(0xFFD32F2F),
-    primaryRedDark: Color(0xFFCC0000),
-    deepRed: Color(0xFFB71C1C),
-    redGlow: Color(0x1AD32F2F),
+    border: Color(0xFFE2E4E9),
+    borderSubtle: Color(0xFFECEEF2),
+    textPrimary: Color(0xFF0A0E1A),
+    textSecondary: Color(0xFF334155),
+    textMuted: Color(0xFF526071),
+    primaryRed: Color(0xFFDC2626),
+    primaryRedDark: Color(0xFFB91C1C),
+    deepRed: Color(0xFF991B1B),
+    redGlow: Color(0x18DC2626),
     cardShadow: [
       BoxShadow(
-        color: Color(0x0F000000), // rgba(0,0,0,0.06) - pure neutral elevation
-        blurRadius: 14,
-        spreadRadius: 0,
-        offset: Offset(0, 5),
+        color: Color(0x0A0F172A), // 4% ambient elevation
+        blurRadius: 16,
+        spreadRadius: -2,
+        offset: Offset(0, 6),
       ),
       BoxShadow(
-        color: Color(0x08000000), // rgba(0,0,0,0.03) - subtle contact shadow
+        color: Color(0x060F172A), // 2.5% crisp contact shadow
         blurRadius: 4,
         spreadRadius: 0,
         offset: Offset(0, 1),
@@ -127,7 +127,7 @@ class AppThemeColors extends ThemeExtension<AppThemeColors> {
       case 0xF8FAFC: // Rooftop Restro (Sunset Amber / Coral)
       case 0xFFFFFF:
       case 0xE2E8F0:
-        return const Color(0xFFEA580C); // Warm Sunset Coral / Amber 600
+        return const Color(0xFFC2410C); // Warm Sunset Coral / Amber 700
       default:
         return darkZoneColor;
     }
@@ -139,7 +139,7 @@ class AppThemeColors extends ThemeExtension<AppThemeColors> {
       return darkZoneColor.withValues(alpha: 0.14);
     }
     final fg = resolveZoneForeground(darkZoneColor);
-    return fg.withValues(alpha: 0.12);
+    return fg.withValues(alpha: 0.10);
   }
 
   /// Resolves zone border tint
@@ -148,7 +148,7 @@ class AppThemeColors extends ThemeExtension<AppThemeColors> {
       return darkZoneColor.withValues(alpha: 0.25);
     }
     final fg = resolveZoneForeground(darkZoneColor);
-    return fg.withValues(alpha: 0.35);
+    return fg.withValues(alpha: 0.24);
   }
 
   @override

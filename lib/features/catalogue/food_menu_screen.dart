@@ -74,7 +74,9 @@ class _FoodMenuScreenState extends ConsumerState<FoodMenuScreen> {
               ),
             ),
           ),
-          data: (products) {
+          data: (rawProducts) {
+            final products = rawProducts.where((p) => !p.isBookable).toList();
+
             final names = {
               for (final p in products)
                 if (p.category.trim().isNotEmpty &&

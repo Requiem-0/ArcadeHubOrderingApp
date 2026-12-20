@@ -127,11 +127,7 @@ class _ProductDetailScreenState extends ConsumerState<ProductDetailScreen> {
     if (_selectedVariant == null && product.variants.isNotEmpty) {
       _selectedVariant = product.variants.first.id;
     }
-    final cart = ref.watch(cartProvider);
     final favs = ref.watch(favouritesProvider);
-    final totalInCart = ref
-        .read(cartProvider.notifier)
-        .getProductQuantity(product.id);
     final isFav = favs.contains(product.id);
     final priceToDisplay = _currentPrice(product);
     final addonsPriceToDisplay = _addonsTotal(product);

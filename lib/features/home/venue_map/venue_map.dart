@@ -14,6 +14,17 @@ part 'venue_map_data.dart';
 const double _kVenueLat = 28.2210429;
 const double _kVenueLon = 83.9869353;
 
+/// Text size for individual place names; anything not listed is 12. Bhat-
+/// Bhateni is the landmark everyone in Pokhara knows, so it reads largest;
+/// the venue's immediate neighbours sit close to the pin and stay small so
+/// they don't crowd it.
+const Map<String, double> _kLandmarkTextSize = {
+  'Bhat-Bhateni': 14,
+  'Mantra Thakali': 9,
+  'Kaski Model Hospital': 9,
+  'Bro Bakery': 9,
+};
+
 /// Opens the same block map the home screen shows, for entry points that
 /// aren't on the home screen (the drawer, for one).
 Future<void> showVenueMap(BuildContext context) {
@@ -77,12 +88,27 @@ class VenueMapCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const Padding(
-            padding: EdgeInsets.fromLTRB(6, 10, 6, 0),
-            child: _VenueMapCanvas(),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(8, 8, 8, 0),
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(18),
+              child: Container(
+                decoration: BoxDecoration(
+                  color: colors.isDark
+                      ? const Color(0xFF141416)
+                      : const Color(0xFFE2E7EE),
+                  borderRadius: BorderRadius.circular(18),
+                  border: Border.all(
+                    color: colors.border,
+                    width: 1,
+                  ),
+                ),
+                child: const _VenueMapCanvas(),
+              ),
+            ),
           ),
           const Padding(
-            padding: EdgeInsets.fromLTRB(18, 4, 14, 16),
+            padding: EdgeInsets.fromLTRB(18, 12, 14, 16),
             child: _VenueAddress(),
           ),
         ],
@@ -175,12 +201,10 @@ class _MapChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colors = context.appColors;
-
     return Tooltip(
       message: tooltip,
       child: Material(
-        color: colors.card.withValues(alpha: 0.92),
+        color: const Color(0xFF1A1A1E).withValues(alpha: 0.92),
         borderRadius: BorderRadius.circular(999),
         child: InkWell(
           borderRadius: BorderRadius.circular(999),
@@ -192,7 +216,7 @@ class _MapChip extends StatelessWidget {
             ),
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(999),
-              border: Border.all(color: colors.border),
+              border: Border.all(color: const Color(0xFF2E2E34)),
             ),
             child: Row(
               mainAxisSize: MainAxisSize.min,
@@ -200,7 +224,7 @@ class _MapChip extends StatelessWidget {
                 Icon(
                   icon,
                   size: label == null ? 15 : 13,
-                  color: colors.textSecondary,
+                  color: Colors.white,
                 ),
                 if (label != null) ...[
                   const SizedBox(width: 5),
@@ -209,7 +233,7 @@ class _MapChip extends StatelessWidget {
                     style: GoogleFonts.dmSans(
                       fontSize: 11.5,
                       fontWeight: FontWeight.w700,
-                      color: colors.textSecondary,
+                      color: Colors.white,
                     ),
                   ),
                 ],
@@ -261,6 +285,15 @@ class _DirectionsButton extends StatelessWidget {
   }
 }
 
+/// How many names the map writes. The card and the sheet both open far
+/// enough back to carry every place and street name, so the map is the same
+/// labelled block wherever it is shown and however it is pinched.
+@visibleForTesting
+({int landmarks, int roads}) venueMapNames({
+  required bool detailed,
+  required bool wide,
+}) => (landmarks: _kLandmarks.length, roads: _kRoadLabels.length);
+
 class _VenueMapCanvas extends StatefulWidget {
   /// How much the map says. The card is close in on the venue and carries the
   /// two names people steer by; the full sheet, which has the room, shows
@@ -282,10 +315,28 @@ class _VenueMapCanvasState extends State<_VenueMapCanvas>
   /// finished map blew the pin and the place names up with it, which is what
   /// made the card look like a poster. Drawn at this scale instead, the
   /// buildings come closer while the labels stay the size they were.
-  double get _frameZoom => widget.detailed ? 2.4 : 3.4;
+  double get _frameZoom => widget.detailed ? 2.2 : 2.25;
 
   final TransformationController _zoom = TransformationController();
   bool _framed = false;
+
+  /// Whether the map has been pinched out far enough to take in more than the
+  /// block around the venue. Names are set at a fixed size, so at the distance
+  /// the card opens at only the near ones fit; pulling back makes room for the
+  /// rest, which is also the point at which somewhere further off is any use
+  /// for finding your way.
+  bool _wide = false;
+
+  /// Below this the window holds appreciably more ground than it opened with.
+  static const double _wideBelow = 0.8;
+
+  void _onZoomed() {
+    final wide = _zoom.value.entry(0, 0) < _wideBelow;
+    if (wide != _wide) setState(() => _wide = wide);
+  }
+
+  ({int landmarks, int roads}) get _names =>
+      venueMapNames(detailed: widget.detailed, wide: _wide);
 
   /// A quarter turn at a time, so each tap brings a different side of the
   /// buildings — and the parking — toward the camera.
@@ -309,19 +360,20 @@ class _VenueMapCanvasState extends State<_VenueMapCanvas>
       ..forward();
   }
 
-  /// Slides the drawing so the venue's roof sits where it should in the
-  /// window, at the scale it was drawn. The map is bigger than the window, so
-  /// this is a pan, not a zoom — and panning leaves the labels alone.
+  /// Slides the drawing so the venue sits in the middle of the window, at the
+  /// scale it was drawn. The map is bigger than the window, so this is a pan,
+  /// not a zoom — and panning leaves the labels alone. Everything else on the
+  /// map arranges itself around the venue; the venue does not move aside for
+  /// it.
   void _frameOnVenue(_Frame frame, Size viewport) {
-    final roof = frame.venueRoof();
-    // Low and right of centre on the card: at this distance that is what
-    // leaves room for Bhat-Bhateni off the venue's back corner and Mantra
-    // Thakali across the parking. The sheet simply centres.
-    final target = widget.detailed
-        ? Offset(viewport.width * 0.48, viewport.height * 0.52)
-        : Offset(viewport.width * 0.53, viewport.height * 0.64);
+    final middle = frame.venueMiddle();
     _zoom.value = Matrix4.identity()
-      ..translateByDouble(target.dx - roof.dx, target.dy - roof.dy, 0, 1);
+      ..translateByDouble(
+        viewport.width / 2 - middle.dx,
+        viewport.height / 2 - middle.dy,
+        0,
+        1,
+      );
   }
 
   // The block rises once, when the card first scrolls into view. It sits far
@@ -332,6 +384,12 @@ class _VenueMapCanvasState extends State<_VenueMapCanvas>
   );
   ScrollPosition? _position;
   bool _started = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _zoom.addListener(_onZoomed);
+  }
 
   @override
   void didChangeDependencies() {
@@ -366,6 +424,7 @@ class _VenueMapCanvasState extends State<_VenueMapCanvas>
   @override
   void dispose() {
     _position?.removeListener(_maybeStart);
+    _zoom.removeListener(_onZoomed);
     _rise.dispose();
     _spin.dispose();
     _zoom.dispose();
@@ -375,7 +434,7 @@ class _VenueMapCanvasState extends State<_VenueMapCanvas>
   @override
   Widget build(BuildContext context) {
     final colors = context.appColors;
-    final palette = colors.isDark ? _MapPalette.dark : _MapPalette.light;
+    const palette = _MapPalette.dark;
 
     return LayoutBuilder(
       builder: (context, constraints) => AnimatedBuilder(
@@ -403,7 +462,7 @@ class _VenueMapCanvasState extends State<_VenueMapCanvas>
       constraints.maxWidth,
       constraints.maxHeight.isFinite
           ? constraints.maxHeight
-          : constraints.maxWidth * 0.64,
+          : constraints.maxWidth * 0.72,
     );
     if (!_framed) {
       _framed = true;
@@ -441,8 +500,8 @@ class _VenueMapCanvasState extends State<_VenueMapCanvas>
                       frame: frame,
                       palette: palette,
                       progress: t,
-                      landmarkCount: widget.detailed ? _kLandmarks.length : 2,
-                      roadNames: widget.detailed,
+                      landmarkCount: _names.landmarks,
+                      roadNameCount: _names.roads,
                     ),
                   ),
                 ),
@@ -539,14 +598,14 @@ class _VenuePin extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.fromLTRB(3, 3, 6, 3),
       decoration: BoxDecoration(
-        color: colors.cardElevated,
+        color: const Color(0xFF18181C),
         borderRadius: BorderRadius.circular(99),
-        border: Border.all(color: colors.border),
-        boxShadow: [
+        border: Border.all(color: const Color(0xFF2E2E34)),
+        boxShadow: const [
           BoxShadow(
-            color: Colors.black.withValues(alpha: colors.isDark ? 0.5 : 0.14),
+            color: Colors.black54,
             blurRadius: 12,
-            offset: const Offset(0, 4),
+            offset: Offset(0, 4),
           ),
         ],
       ),
@@ -565,7 +624,7 @@ class _VenuePin extends StatelessWidget {
                   fontSize: 12,
                   height: 1.1,
                   fontWeight: FontWeight.w700,
-                  color: colors.textPrimary,
+                  color: Colors.white,
                 ),
               ),
               Text(
@@ -580,7 +639,7 @@ class _VenuePin extends StatelessWidget {
             ],
           ),
           const SizedBox(width: 2),
-          Icon(Icons.chevron_right_rounded, size: 18, color: colors.textMuted),
+          const Icon(Icons.chevron_right_rounded, size: 18, color: Color(0xFFA2A2AA)),
         ],
       ),
     );
@@ -715,10 +774,28 @@ class _Frame {
     return (Path()..addPolygon(_hull(outline), true)).contains(point);
   }
 
-  /// The middle of the venue's roof on screen: what the map frames itself on.
+  /// The middle of the venue's roof on screen.
   Offset venueRoof() {
     final c = _centroid(_kVenueFootprint);
     return project(c.dx, c.dy, _kVenueHeight);
+  }
+
+  /// The middle of the venue as it is drawn — walls and roof together, not the
+  /// roof alone. Framing on the roof hangs the building low in the window,
+  /// because everything under the roof is still to come.
+  Offset venueMiddle() {
+    var minX = double.infinity, maxX = -double.infinity;
+    var minY = double.infinity, maxY = -double.infinity;
+    for (var i = 0; i + 1 < _kVenueFootprint.length; i += 2) {
+      for (final z in const [0.0, _kVenueHeight]) {
+        final p = project(_kVenueFootprint[i], _kVenueFootprint[i + 1], z);
+        minX = math.min(minX, p.dx);
+        maxX = math.max(maxX, p.dx);
+        minY = math.min(minY, p.dy);
+        maxY = math.max(maxY, p.dy);
+      }
+    }
+    return Offset((minX + maxX) / 2, (minY + maxY) / 2);
   }
 
   /// Where the label's bottom edge sits: above the roof, at the top of the stem.
@@ -788,51 +865,27 @@ class _MapPalette {
   // Neighbours stay in the card's own greys so the venue red is the only
   // saturated colour on the tile.
   static const dark = _MapPalette(
-    slabLit: Color(0xFF232328),
-    slabShade: Color(0xFF151518),
-    slabRim: Color(0xFF3A3A42),
-    ground: Color(0xFF29292F),
-    kerb: Color(0xFF33333A),
-    road: Color(0xFF18181C),
-    laneDash: Color(0xFF3C3C44),
-    top: Color(0xFF45454E),
-    topEdge: Color(0xFF55555F),
-    wallLit: Color(0xFF34343B),
-    wallShade: Color(0xFF222227),
-    shadow: Color(0x66000000),
-    venueTop: Color(0xFFE31C1C),
-    venueRoof: Color(0xFFB70F0F),
-    venueWallLit: Color(0xFFB30000),
-    venueWallShade: Color(0xFF780000),
+    slabLit: Color(0xFF2A2D34),
+    slabShade: Color(0xFF1A1C20),
+    slabRim: Color(0xFF454852),
+    ground: Color(0xFF23252B),
+    kerb: Color(0xFF383A42),
+    road: Color(0xFF131316),
+    laneDash: Color(0xFF8E95A5),
+    top: Color(0xFF949BAA),
+    topEdge: Color(0xFFA6ADBC),
+    wallLit: Color(0xFF6B7280),
+    wallShade: Color(0xFF474E5B),
+    shadow: Color(0x75000000),
+    venueTop: Color(0xFFE11D48),
+    venueRoof: Color(0xFFBE123C),
+    venueWallLit: Color(0xFFE11D48),
+    venueWallShade: Color(0xFF9F1239),
     venueGlass: Color(0xFFFFD9D2),
     venueFloorLine: Color(0x33000000),
-    glow: Color(0x55CC0000),
-    label: Color(0xFFA2A2AA),
-    labelHalo: Color(0xFF1F1F24),
-  );
-
-  static const light = _MapPalette(
-    slabLit: Color(0xFFDADAE0),
-    slabShade: Color(0xFFC3C3CB),
-    slabRim: Color(0xFFFFFFFF),
-    ground: Color(0xFFEDEDF1),
-    kerb: Color(0xFFFAFAFC),
-    road: Color(0xFFD2D2D9),
-    laneDash: Color(0xFFF5F5F8),
-    top: Color(0xFFFFFFFF),
-    topEdge: Color(0xFFFFFFFF),
-    wallLit: Color(0xFFE3E3E9),
-    wallShade: Color(0xFFCBCBD4),
-    shadow: Color(0x1F000000),
-    venueTop: Color(0xFFE53935),
-    venueRoof: Color(0xFFC62828),
-    venueWallLit: Color(0xFFC62828),
-    venueWallShade: Color(0xFF951B1B),
-    venueGlass: Color(0xFFFFF2EF),
-    venueFloorLine: Color(0x26000000),
-    glow: Color(0x2ED32F2F),
-    label: Color(0xFF6C6C74),
-    labelHalo: Color(0xFFF4F4F7),
+    glow: Color(0x55DC2626),
+    label: Color(0xFFE2E8F0),
+    labelHalo: Color(0xFF1A1C22),
   );
 }
 
@@ -848,17 +901,16 @@ class _VenueMapPainter extends CustomPainter {
   /// and still name what people steer by.
   final int landmarkCount;
 
-  /// Whether to write the street names on the map. The card does not: it is
-  /// too close in for them to fit, and the line under it already says New
-  /// Road, on the corner of Pragati Marg.
-  final bool roadNames;
+  /// How many street names to write, in the same order: the venue's own
+  /// street first.
+  final int roadNameCount;
 
   _VenueMapPainter({
     required this.frame,
     required this.palette,
     required this.progress,
     required this.landmarkCount,
-    required this.roadNames,
+    required this.roadNameCount,
   });
 
   // Camera and light directions on the ground plane.
@@ -1230,7 +1282,7 @@ class _VenueMapPainter extends CustomPainter {
       Paint()
         ..color = edge
         ..style = PaintingStyle.stroke
-        ..strokeWidth = 0.8
+        ..strokeWidth = 0.5
         ..strokeJoin = StrokeJoin.round,
     );
   }
@@ -1380,45 +1432,170 @@ class _VenueMapPainter extends CustomPainter {
   void _paintLabels(Canvas canvas) {
     final t = ((progress - 0.5) / 0.5).clamp(0.0, 1.0);
     if (t == 0) return;
-    for (final l in roadNames ? _kRoadLabels : const <_Label>[]) {
-      _text(
+    // Everything a name must keep off: the building, the pin card above it,
+    // street names, every dot, and names already placed. Filled as we go, so
+    // names earlier in the list (the more useful ones) keep their spot.
+    final taken = <List<Offset>>[_venueOutline(), _corners(_pinCardRect())];
+
+    // Street names are laid along their road, so each one reads as written
+    // on the carriageway rather than on the buildings beside it.
+    for (final l in _kRoadLabels.take(roadNameCount)) {
+      final at = frame.project(l.x, l.y);
+      final along = _roadDirectionAt(l.x, l.y);
+      final ahead = frame.project(l.x + along.dx, l.y + along.dy);
+      var angle = math.atan2(ahead.dy - at.dy, ahead.dx - at.dx);
+      // Keep the words the right way up whichever way the block is turned.
+      if (angle > math.pi / 2) angle -= math.pi;
+      if (angle < -math.pi / 2) angle += math.pi;
+
+      canvas.save();
+      canvas.translate(at.dx, at.dy);
+      canvas.rotate(angle);
+      final local = _text(
         canvas,
         l.text,
-        frame.project(l.x, l.y),
+        Offset.zero,
         t,
         weight: FontWeight.w600,
         align: l.align,
       );
+      canvas.restore();
+
+      // The same box, turned onto the screen, for the names to keep off.
+      final c = math.cos(angle), s = math.sin(angle);
+      taken.add([
+        for (final p in _corners(local.inflate(1)))
+          at + Offset(p.dx * c - p.dy * s, p.dx * s + p.dy * c),
+      ]);
     }
-    // Which side a name reads on is decided here rather than baked into the
-    // data, because the block turns: a name set leftward for the default view
-    // ends up written across its neighbour once the map is rotated. Text
-    // always runs toward the middle of the tile, so it stays over the map and
-    // points back at its own dot.
-    final centre = frame.project(0, 0);
-    for (final l in _kLandmarks.take(landmarkCount)) {
-      final p = frame.project(l.x, l.y, l.z);
+
+    // Each name sits centred over its own dot, which is the one position that
+    // survives the block turning: nothing has to decide which side it reads
+    // on, and nothing ends up written across the building next door.
+    final landmarks = _kLandmarks.take(landmarkCount).toList();
+    final dots = [
+      for (final l in landmarks) frame.project(l.x, l.y, l.z),
+    ];
+    for (var i = 0; i < landmarks.length; i++) {
+      final l = landmarks[i];
+      final p = dots[i];
       canvas.drawCircle(
         p,
         2.2,
         Paint()..color = palette.label.withValues(alpha: t),
       );
-      final align = p.dx > centre.dx ? -1 : 1;
-      _text(
+      final placed = _text(
         canvas,
         l.text,
-        p + Offset(6.0 * align, 0),
+        p,
         t,
         weight: FontWeight.w500,
-        align: align,
-        // Big enough to read on a card at arm's length; the sheet is closer
-        // to the eye and carries six of them, so it sets them smaller.
-        size: landmarkCount > 2 ? 12 : 14,
+        above: true,
+        // Set over the dot, a name is as wide as the space it needs on both
+        // sides of it, so it cannot be as large as one hung off to one side.
+        size: _kLandmarkTextSize[l.text] ?? 12,
+        avoid: [
+          ...taken,
+          // Other dots, but not this name's own.
+          for (var j = 0; j < dots.length; j++)
+            if (j != i)
+              _corners(Rect.fromCircle(center: dots[j], radius: 3.5)),
+        ],
       );
+      taken.add(_corners(placed.inflate(1)));
     }
   }
 
-  void _text(
+  static List<Offset> _corners(Rect r) =>
+      [r.topLeft, r.topRight, r.bottomRight, r.bottomLeft];
+
+  /// Roughly where the "Arcade Hub / 4th floor" card hangs: it is a widget
+  /// laid over the painting, set up and to the left of the top of the stem.
+  Rect _pinCardRect() {
+    final tip = frame.venuePin(progress);
+    return Rect.fromLTRB(tip.dx - 132, tip.dy - 34, tip.dx + 2, tip.dy + 2);
+  }
+
+  /// The Arcade Hub building as drawn on screen right now, walls and roof,
+  /// so names can keep off it.
+  List<Offset> _venueOutline() {
+    final h = _kVenueHeight * _riseAt(progress, 0);
+    final pts = <Offset>[];
+    for (var i = 0; i + 1 < _kVenueFootprint.length; i += 2) {
+      final x = _kVenueFootprint[i], y = _kVenueFootprint[i + 1];
+      pts
+        ..add(frame.project(x, y))
+        ..add(frame.project(x, y, h));
+    }
+    return _hull(pts);
+  }
+
+  /// Whether a convex outline and a rectangle overlap. Sampling the edges of
+  /// the rectangle, plus the outline's corners, is plenty at label sizes.
+  static bool _touches(List<Offset> hull, Rect r) {
+    if (hull.length < 3) return false;
+    var l = double.infinity, t = double.infinity;
+    var rr = -double.infinity, b = -double.infinity;
+    for (final p in hull) {
+      l = math.min(l, p.dx);
+      t = math.min(t, p.dy);
+      rr = math.max(rr, p.dx);
+      b = math.max(b, p.dy);
+    }
+    if (!r.overlaps(Rect.fromLTRB(l, t, rr, b))) return false;
+    bool inside(Offset p) {
+      var sign = 0;
+      for (var i = 0; i < hull.length; i++) {
+        final a = hull[i], b = hull[(i + 1) % hull.length];
+        final cross = (b.dx - a.dx) * (p.dy - a.dy) - (b.dy - a.dy) * (p.dx - a.dx);
+        final s = cross > 0 ? 1 : (cross < 0 ? -1 : 0);
+        if (s == 0) continue;
+        if (sign == 0) {
+          sign = s;
+        } else if (s != sign) {
+          return false;
+        }
+      }
+      return true;
+    }
+
+    if (hull.any(r.contains)) return true;
+    for (var x = r.left; x <= r.right; x += 3) {
+      if (inside(Offset(x, r.top)) || inside(Offset(x, r.bottom))) return true;
+    }
+    for (var y = r.top; y <= r.bottom; y += 3) {
+      if (inside(Offset(r.left, y)) || inside(Offset(r.right, y))) return true;
+    }
+    return false;
+  }
+
+  /// Unit direction, in plan, of the road segment nearest a point.
+  Offset _roadDirectionAt(double x, double y) {
+    final p = Offset(x, y);
+    var best = double.infinity;
+    var dir = const Offset(0, 1);
+    for (final r in _kRoads) {
+      for (var i = 0; i + 3 < r.pts.length; i += 2) {
+        final a = Offset(r.pts[i], r.pts[i + 1]);
+        final b = Offset(r.pts[i + 2], r.pts[i + 3]);
+        final ab = b - a;
+        final len2 = ab.dx * ab.dx + ab.dy * ab.dy;
+        if (len2 == 0) continue;
+        final ap = p - a;
+        final s = ((ap.dx * ab.dx + ap.dy * ab.dy) / len2).clamp(0.0, 1.0);
+        final d = (p - (a + ab * s)).distance;
+        if (d < best) {
+          best = d;
+          dir = ab / math.sqrt(len2);
+        }
+      }
+    }
+    return dir;
+  }
+
+  /// Paints a name and returns the box it took up, in the canvas's current
+  /// coordinates.
+  Rect _text(
     Canvas canvas,
     String text,
     Offset at,
@@ -1426,6 +1603,8 @@ class _VenueMapPainter extends CustomPainter {
     required FontWeight weight,
     int align = 0,
     double size = 10,
+    bool above = false,
+    List<List<Offset>> avoid = const [],
   }) {
     TextPainter build(Paint? stroke, Color? fill) => TextPainter(
       text: TextSpan(
@@ -1455,9 +1634,72 @@ class _VenueMapPainter extends CustomPainter {
       0 => ink.width / 2,
       _ => 0.0,
     };
-    final origin = at - Offset(dx, ink.height / 2);
+    // A name over its dot reads as belonging to that dot whichever way the
+    // block is turned; beside it, it always looked like it belonged to the
+    // building it was written across.
+    var origin = above
+        ? Offset(at.dx - ink.width / 2, at.dy - ink.height - 6)
+        : at - Offset(dx, ink.height / 2);
+
+    // Keep off everything in [avoid]: slide sideways by the least that clears
+    // it — never so far that the dot stops sitting under the name — and if
+    // sideways is not enough, lift the name a step higher and try again.
+    var lift = 0.0;
+    if (above && avoid.isNotEmpty) {
+      bool clear(Offset o) {
+        final r = (o & ink.size).inflate(3.5);
+        return !avoid.any((poly) => _touches(poly, r));
+      }
+
+      if (!clear(origin)) {
+        final limit = math.max(ink.width * 0.8, 30.0);
+        Offset? found;
+        search:
+        for (var up = 0.0; up <= 36; up += 3) {
+          for (var s = 0.0; s <= limit; s += 3) {
+            for (final side in s == 0 ? const [1.0] : const [1.0, -1.0]) {
+              final o = origin + Offset(side * s, -up);
+              if (clear(o)) {
+                found = o;
+                lift = up;
+                break search;
+              }
+            }
+          }
+        }
+        if (found == null) {
+          for (var down = 6.0; down <= 24; down += 3) {
+            for (var s = 0.0; s <= limit; s += 3) {
+              for (final side in s == 0 ? const [1.0] : const [1.0, -1.0]) {
+                final o = origin + Offset(side * s, down + ink.height);
+                if (clear(o)) {
+                  found = o;
+                  lift = down;
+                  break;
+                }
+              }
+              if (found != null) break;
+            }
+            if (found != null) break;
+          }
+        }
+        if (found != null) origin = found;
+      }
+    }
+
+    // Lifted clear of a neighbour, a faint tick keeps the name tied to its dot.
+    if (lift > 0) {
+      canvas.drawLine(
+        at - const Offset(0, 3),
+        Offset(at.dx, origin.dy + ink.height + 1),
+        Paint()
+          ..color = palette.label.withValues(alpha: 0.5 * opacity)
+          ..strokeWidth = 1,
+      );
+    }
     halo.paint(canvas, origin);
     ink.paint(canvas, origin);
+    return origin & ink.size;
   }
 
   /// True north, since the grid is rotated to square up the streets.
@@ -1529,7 +1771,7 @@ class _VenueMapPainter extends CustomPainter {
       old.frame.width != frame.width ||
       old.frame.turn != frame.turn ||
       old.landmarkCount != landmarkCount ||
-      old.roadNames != roadNames;
+      old.roadNameCount != roadNameCount;
 }
 
 /// Andrew's monotone chain.

@@ -6,7 +6,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../../core/brandkit/app_breakpoints.dart';
-import '../../core/brandkit/app_colors.dart';
 import '../../core/brandkit/app_theme_colors.dart';
 import '../../core/brandkit/app_spacing.dart';
 import '../../core/brandkit/experiences.dart';
@@ -22,6 +21,8 @@ import '../../shared/widgets/app_drawer.dart';
 import '../../shared/widgets/app_network_image.dart';
 import '../../shared/widgets/app_logo.dart';
 import 'venue_map/venue_map.dart';
+import 'widgets/offer_popup.dart';
+import 'widgets/offer_slider.dart';
 
 class HomeScreen extends ConsumerStatefulWidget {
   const HomeScreen({super.key});
@@ -33,19 +34,11 @@ class HomeScreen extends ConsumerStatefulWidget {
 class _HomeScreenState extends ConsumerState<HomeScreen> {
   final PageController _sliderCtrl = PageController(viewportFraction: 0.88);
   int _activeSlideIndex = 0;
-  Timer? _timer;
   Timer? _carouselTimer;
-  late Duration _remainingTime;
-  late String _countLabel;
 
   @override
   void initState() {
     super.initState();
-    _updateCountdown();
-    if (_promoConfigured) {
-      _timer = Timer.periodic(const Duration(seconds: 1), (_) => _updateCountdown());
-    }
-    
     // Auto-slide carousel every 4 seconds
     _carouselTimer = Timer.periodic(const Duration(seconds: 4), (_) {
       if (!mounted) return;
@@ -62,51 +55,10 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
 
   @override
   void dispose() {
-    _timer?.cancel();
     _carouselTimer?.cancel();
     _sliderCtrl.dispose();
     super.dispose();
   }
-
-  /// The promo card mirrors the discount the cart actually applies, so it only
-  /// shows once all three values are set in [AppConstants].
-  static bool get _promoConfigured =>
-      AppConstants.discountPercentage != null &&
-      AppConstants.discountStartHour != null &&
-      AppConstants.discountEndHour != null;
-
-  static String _hourLabel(int hour) {
-    final h = hour % 12 == 0 ? 12 : hour % 12;
-    return '$h ${hour < 12 ? 'AM' : 'PM'}';
-  }
-
-  void _updateCountdown() {
-    if (!_promoConfigured) {
-      _remainingTime = Duration.zero;
-      _countLabel = '';
-      return;
-    }
-    final now = DateTime.now();
-    final happyHourStart =
-        DateTime(now.year, now.month, now.day, AppConstants.discountStartHour!);
-    final happyHourEnd =
-        DateTime(now.year, now.month, now.day, AppConstants.discountEndHour!);
-
-    if (now.isBefore(happyHourStart)) {
-      _remainingTime = happyHourStart.difference(now);
-      _countLabel = 'STARTS IN';
-    } else if (now.isBefore(happyHourEnd)) {
-      _remainingTime = happyHourEnd.difference(now);
-      _countLabel = 'ENDS IN';
-    } else {
-      final tomorrow = happyHourStart.add(const Duration(days: 1));
-      _remainingTime = tomorrow.difference(now);
-      _countLabel = 'NEXT IN';
-    }
-    if (mounted) setState(() {});
-  }
-
-
 
   @override
   Widget build(BuildContext context) {
@@ -276,20 +228,9 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                     }),
                   ),
 
-                  // 2. Discount promo, only while a discount is configured
-                  if (_promoConfigured) ...[
-                    AppSpacing.gapV32,
-                    PromoTicketCard(
-                      title: 'App orders',
-                      subtitle:
-                          '${_hourLabel(AppConstants.discountStartHour!)}–'
-                          '${_hourLabel(AppConstants.discountEndHour!)} daily',
-                      discountValue: '${AppConstants.discountPercentage!.round()}%',
-                      discountType: 'OFF',
-                      remainingTime: _remainingTime,
-                      countLabel: _countLabel,
-                    ),
-                  ],
+                  // 2. Live Promo Banners & Automatic Offers
+                  const OfferSlider(),
+                  const OfferPopupGate(),
 
                   // 3. Menu, straight from the POS catalogue
                   const _MenuSection(),
@@ -537,6 +478,7 @@ class _MenuItemCard extends ConsumerWidget {
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(18),
             border: Border.all(color: colors.border),
+            boxShadow: colors.cardShadow,
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -948,17 +890,18 @@ class _FeaturedZoneCard extends StatelessWidget {
                             offset: const Offset(0, 15),
                           ),
                         ]
-                      : const [
-                          BoxShadow(
-                            color: Color(0x30000000),
-                            blurRadius: 24,
+                      : [
+                          const BoxShadow(
+                            color: Color(0x1A0F172A),
+                            blurRadius: 20,
                             spreadRadius: 0,
-                            offset: Offset(0, 10),
+                            offset: Offset(0, 8),
                           ),
                           BoxShadow(
-                            color: Color(0x14000000),
-                            blurRadius: 8,
-                            offset: Offset(0, 3),
+                            color: fgColor.withValues(alpha: 0.22),
+                            blurRadius: 28,
+                            spreadRadius: 1,
+                            offset: const Offset(0, 12),
                           ),
                         ],
                 ),
@@ -969,7 +912,7 @@ class _FeaturedZoneCard extends StatelessWidget {
                       border: Border.all(
                         color: colors.isDark
                             ? fgColor.withValues(alpha: 0.25)
-                            : Colors.white.withValues(alpha: 0.4),
+                            : fgColor.withValues(alpha: 0.35),
                         width: 1.5,
                       ),
                       borderRadius: BorderRadius.circular(32),
@@ -1113,317 +1056,6 @@ class _FeaturedZoneCard extends StatelessWidget {
 }
 
 
-class PromoTicketCard extends StatefulWidget {
-  final String title;
-  final String subtitle;
-  final String discountValue;
-  final String discountType;
-  final Duration remainingTime;
-  final String countLabel;
-  final Color brandColor;
-
-  const PromoTicketCard({
-    required this.title,
-    required this.subtitle,
-    required this.discountValue,
-    required this.discountType,
-    required this.remainingTime,
-    required this.countLabel,
-    this.brandColor = AppColors.primaryRedDark,
-  });
-
-  @override
-  State<PromoTicketCard> createState() => _PromoTicketCardState();
-}
-
-class _PromoTicketCardState extends State<PromoTicketCard> with SingleTickerProviderStateMixin {
-  late AnimationController _ctrl;
-  late Animation<double> _glow;
-
-  @override
-  void initState() {
-    super.initState();
-    _ctrl = AnimationController(vsync: this, duration: const Duration(seconds: 2))..repeat(reverse: true);
-    _glow = Tween<double>(begin: 0.1, end: 0.6).animate(CurvedAnimation(parent: _ctrl, curve: Curves.easeInOut));
-  }
-
-  @override
-  void dispose() {
-    _ctrl.dispose();
-    super.dispose();
-  }
-
-  String _formatDuration(Duration d) {
-    final h = d.inHours.toString().padLeft(2, '0');
-    final m = (d.inMinutes % 60).toString().padLeft(2, '0');
-    final s = (d.inSeconds % 60).toString().padLeft(2, '0');
-    return '$h:$m:$s';
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.appColors;
-    return AnimatedBuilder(
-      animation: _ctrl,
-      builder: (context, child) {
-        return Padding(
-          padding: context.pagePadding,
-          child: Container(
-            decoration: BoxDecoration(
-              boxShadow: colors.isDark
-                  ? [
-                      BoxShadow(
-                        color: widget.brandColor.withValues(alpha: _glow.value * 0.15),
-                        blurRadius: 24,
-                        spreadRadius: 2,
-                        offset: const Offset(0, 10),
-                      )
-                    ]
-                  : colors.cardShadow,
-            ),
-            child: ClipPath(
-              clipper: _TicketClipper(holeRadius: 10),
-              child: Container(
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    colors: colors.isDark
-                        ? const [
-                            Color(0xFF2A2A2A),
-                            Color(0xFF1A1A1A),
-                          ]
-                        : const [
-                            Color(0xFFFFFFFF),
-                            Color(0xFFF9FAFB),
-                          ],
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                  ),
-                  border: Border.all(
-                    color: widget.brandColor.withValues(alpha: 0.3 + (_glow.value * 0.4)),
-                    width: 1.5,
-                  ),
-                ),
-                child: IntrinsicHeight(
-                  child: Row(
-                    children: [
-                      // Left Section: The Discount Badge
-                      Container(
-                        width: 84,
-                        padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 10),
-                        decoration: BoxDecoration(
-                          gradient: LinearGradient(
-                            colors: [
-                              widget.brandColor.withValues(alpha: 0.1),
-                              Colors.transparent,
-                            ],
-                            begin: Alignment.centerLeft,
-                            end: Alignment.centerRight,
-                          ),
-                        ),
-                        child: Column(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            Text(
-                              widget.discountValue,
-                              style: GoogleFonts.outfit(
-                                fontSize: 26,
-                                fontWeight: FontWeight.w900,
-                                height: 1,
-                                color: colors.textPrimary,
-                                letterSpacing: -1,
-                              ),
-                            ),
-                            const SizedBox(height: 4),
-                            Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                              decoration: BoxDecoration(
-                                color: widget.brandColor.withValues(alpha: 0.15),
-                                borderRadius: BorderRadius.circular(4),
-                              ),
-                              child: Text(
-                                widget.discountType.toUpperCase(),
-                                style: GoogleFonts.outfit(
-                                  fontSize: 10,
-                                  fontWeight: FontWeight.w900,
-                                  letterSpacing: 2.5,
-                                  color: widget.brandColor,
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      
-                      // Vertical Perforated Divider
-                      CustomPaint(
-                        painter: _DashedLinePainter(color: colors.border),
-                        size: const Size(1, double.infinity),
-                      ),
-                      
-                      // Right Section: Info & Timer
-                      Expanded(
-                        child: Padding(
-                          padding: const EdgeInsets.fromLTRB(14, 10, 16, 10),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              Row(
-                                children: [
-                                  Icon(Icons.local_activity_rounded, size: 14, color: widget.brandColor),
-                                  const SizedBox(width: 6),
-                                  Flexible(
-                                    child: Text(
-                                      widget.title.toUpperCase(),
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: GoogleFonts.dmSans(
-                                        fontSize: 10,
-                                        fontWeight: FontWeight.w900,
-                                        letterSpacing: 1.5,
-                                        color: widget.brandColor,
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                              const SizedBox(height: 3),
-                              Text(
-                                widget.subtitle,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: GoogleFonts.dmSans(
-                                  fontSize: 12.5,
-                                  color: colors.textSecondary,
-                                  fontWeight: FontWeight.w600,
-                                ),
-                              ),
-                              const SizedBox(height: 6),
-                              
-                              // Sleek Timer HUD
-                              Row(
-                                children: [
-                                  Container(
-                                    width: 6,
-                                    height: 6,
-                                    decoration: BoxDecoration(
-                                      color: widget.brandColor,
-                                      shape: BoxShape.circle,
-                                      boxShadow: [
-                                        BoxShadow(
-                                          color: widget.brandColor,
-                                          blurRadius: 4,
-                                        )
-                                      ],
-                                    ),
-                                  ),
-                                  const SizedBox(width: 8),
-                                  Flexible(
-                                    child: Text(
-                                      widget.countLabel.toUpperCase(),
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: GoogleFonts.dmSans(
-                                        fontSize: 10,
-                                        fontWeight: FontWeight.bold,
-                                        color: colors.textMuted,
-                                      ),
-                                    ),
-                                  ),
-                                  const Spacer(),
-                                  // The countdown is the point of the card, so
-                                  // it shrinks last and only if it has to.
-                                  Flexible(
-                                    child: Text(
-                                      _formatDuration(widget.remainingTime),
-                                      maxLines: 1,
-                                      softWrap: false,
-                                      overflow: TextOverflow.fade,
-                                      style: GoogleFonts.outfit(
-                                        fontSize: 15,
-                                        fontWeight: FontWeight.w900,
-                                        color: colors.textPrimary,
-                                        letterSpacing: 1,
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-          ),
-        );
-      }
-    );
-  }
-}
-
-class _TicketClipper extends CustomClipper<Path> {
-  final double holeRadius;
-
-  _TicketClipper({required this.holeRadius});
-
-  @override
-  Path getClip(Size size) {
-    final path = Path();
-    path.lineTo(0, size.height);
-    path.lineTo(size.width, size.height);
-    path.lineTo(size.width, 0);
-    path.lineTo(0, 0);
-
-    // Left hole
-    path.addOval(Rect.fromCircle(
-      center: Offset(0, size.height / 2),
-      radius: holeRadius,
-    ));
-
-    // Right hole
-    path.addOval(Rect.fromCircle(
-      center: Offset(size.width, size.height / 2),
-      radius: holeRadius,
-    ));
-
-    path.fillType = PathFillType.evenOdd;
-    return path;
-  }
-
-  @override
-  bool shouldReclip(_TicketClipper oldClipper) => oldClipper.holeRadius != holeRadius;
-}
-
-class _DashedLinePainter extends CustomPainter {
-  final Color color;
-
-  _DashedLinePainter({required this.color});
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final paint = Paint()
-      ..color = color
-      ..style = PaintingStyle.fill;
-
-    const holeRadius = 1.5;
-    const holeSpace = 8.0;
-    double startY = 10.0;
-
-    while (startY < size.height - 10) {
-      canvas.drawCircle(Offset(0, startY), holeRadius, paint);
-      startY += holeRadius * 2 + holeSpace;
-    }
-  }
-
-  @override
-  bool shouldRepaint(_DashedLinePainter oldDelegate) => oldDelegate.color != color;
-}
-
-
 /// Bundle Deal Card
 class _BundleCard extends ConsumerStatefulWidget {
   final ProductModel product;
@@ -1496,7 +1128,15 @@ class _BundleCardState extends ConsumerState<_BundleCard> with SingleTickerProvi
                           offset: const Offset(0, 4),
                         ),
                       ]
-                    : colors.cardShadow,
+                    : [
+                        ...colors.cardShadow,
+                        BoxShadow(
+                          color: cardAccentColor.withValues(alpha: 0.10),
+                          blurRadius: 16,
+                          spreadRadius: -2,
+                          offset: const Offset(0, 4),
+                        ),
+                      ],
               ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -1509,9 +1149,13 @@ class _BundleCardState extends ConsumerState<_BundleCard> with SingleTickerProvi
                       Container(
                         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                         decoration: BoxDecoration(
-                          color: colors.cardElevated,
+                          color: colors.isDark
+                              ? colors.cardElevated
+                              : cardAccentColor.withValues(alpha: 0.10),
                           borderRadius: BorderRadius.circular(999),
-                          border: Border.all(color: cardAccentColor.withValues(alpha: 0.5)),
+                          border: Border.all(
+                            color: cardAccentColor.withValues(alpha: colors.isDark ? 0.5 : 0.35),
+                          ),
                         ),
                         child: Text(
                           '● $tag',
@@ -1611,7 +1255,7 @@ class _BundleCardState extends ConsumerState<_BundleCard> with SingleTickerProvi
                                 style: GoogleFonts.dmSans(
                                   fontSize: 10.5,
                                   fontWeight: FontWeight.normal,
-                                  color: AppColors.textMutedLight,
+                                  color: colors.textMuted,
                                   decoration: TextDecoration.lineThrough,
                                 ),
                               ),

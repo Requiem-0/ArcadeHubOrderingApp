@@ -138,6 +138,9 @@ class ProductModel {
   final List<ProductDiscount> discounts;
   final String? prepTime;
   final String category;
+
+  /// Every category the product is filed under. [category] is the first.
+  final List<String> categories;
   final List<String> tags;
   final String description;
   final String? longDescription;
@@ -156,6 +159,7 @@ class ProductModel {
     this.discounts = const [],
     this.prepTime,
     required this.category,
+    this.categories = const [],
     this.tags = const [],
     required this.description,
     this.longDescription,
@@ -166,18 +170,15 @@ class ProductModel {
 
   factory ProductModel.fromJson(Map<String, dynamic> json) {
     final rawCategory = json['category'] ?? json['categories'];
-    String categoryName = 'All';
-    final firstCategory = rawCategory is List && rawCategory.isNotEmpty
-        ? rawCategory.first
-        : rawCategory;
-    if (firstCategory is Map) {
-      categoryName = firstCategory['name']?.toString() ??
-          firstCategory['_id']?.toString() ??
-          'All';
-    } else if (firstCategory is String && firstCategory.isNotEmpty) {
-      // Usually a category id; PosRepository swaps it for the name.
-      categoryName = firstCategory;
-    }
+    // Usually category ids; PosRepository swaps them for their names.
+    final categoryNames = [
+      for (final c in rawCategory is List ? rawCategory : [rawCategory])
+        if (c is Map)
+          (c['name'] ?? c['_id'])?.toString() ?? ''
+        else if (c is String)
+          c,
+    ].where((c) => c.isNotEmpty).toList();
+    final categoryName = categoryNames.isEmpty ? 'All' : categoryNames.first;
 
     final rawTags = json['tags'];
     List<String> parsedTags = [];
@@ -251,6 +252,7 @@ class ProductModel {
       discounts: parsedDiscounts,
       prepTime: json['prepTime']?.toString(),
       category: categoryName,
+      categories: categoryNames,
       tags: parsedTags,
       description: json['description']?.toString() ?? '',
       longDescription: json['longDescription']?.toString(),
@@ -262,8 +264,24 @@ class ProductModel {
 
   String? get imageUrl => AppConstants.resolveImageUrl(image);
 
-  /// Same product filed under another category name.
-  ProductModel withCategory(String newCategory) => ProductModel(
+  List<String> get allCategories =>
+      categories.isEmpty ? [category] : categories;
+
+  /// Marked in the POS as something to book rather than to order.
+  bool get isBookable {
+    final inCategory = allCategories.any((c) {
+      final name = c.toLowerCase().trim();
+      return name.contains('booking') || name == 'services' || name == 'service';
+    });
+    return inCategory ||
+        tags.any((t) {
+          final tag = t.toLowerCase().trim();
+          return tag == 'bookable' || tag == 'booking';
+        });
+  }
+
+  /// Same product with its categories renamed, given in the same order.
+  ProductModel withCategories(List<String> names) => ProductModel(
         id: id,
         name: name,
         emoji: emoji,
@@ -273,7 +291,8 @@ class ProductModel {
         offerPrice: offerPrice,
         discounts: discounts,
         prepTime: prepTime,
-        category: newCategory,
+        category: names.isEmpty ? category : names.first,
+        categories: names,
         tags: tags,
         description: description,
         longDescription: longDescription,

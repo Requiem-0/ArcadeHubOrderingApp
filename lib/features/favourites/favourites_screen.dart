@@ -23,7 +23,6 @@ class FavouritesScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final colors = context.appColors;
     final favIds = ref.watch(favouritesProvider);
-    final cart = ref.watch(cartProvider);
     final catalogAsync = ref.watch(catalogProvider);
 
     return Scaffold(

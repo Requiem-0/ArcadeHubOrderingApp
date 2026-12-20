@@ -14,9 +14,9 @@ import '../../shared/widgets/app_network_image.dart';
 import '../../shared/widgets/empty_state.dart';
 import 'my_bookings_screen.dart';
 
-/// Book tab: everything bookable, grouped under the zone it belongs to. The
-/// tabs narrow it to one zone, but nothing is hidden until asked — the list
-/// opens on everything, so a booking never starts with a choice.
+/// Book tab: everything bookable. With zone sorting on, grouped under zones
+/// with tabs to narrow it; otherwise one list. It opens on everything, so a
+/// booking never starts with a choice.
 class BookScreen extends ConsumerStatefulWidget {
   const BookScreen({super.key});
 
@@ -60,8 +60,7 @@ class _BookScreenState extends ConsumerState<BookScreen> {
                   Text(
                     '${TimeOfDay(hour: AppConstants.bookingOpenHour, minute: 0).format(context)}'
                     ' - '
-                    '${TimeOfDay(hour: AppConstants.bookingLastHour, minute: 0).format(context)}'
-                    ' · confirmed on WhatsApp',
+                    '${TimeOfDay(hour: AppConstants.bookingLastHour, minute: 0).format(context)}',
                     style: GoogleFonts.dmSans(
                       fontSize: 13,
                       color: colors.textMuted,
@@ -111,12 +110,12 @@ class _BookScreenState extends ConsumerState<BookScreen> {
 
                   // A zone that has gone from the data should not leave the
                   // list filtered to nothing.
-                  final picked = groups.any((g) => g.zone.id == _zoneId)
+                  final picked = groups.any((g) => g.zone?.id == _zoneId)
                       ? _zoneId
                       : null;
                   final shown = picked == null
                       ? groups
-                      : [for (final g in groups) if (g.zone.id == picked) g];
+                      : [for (final g in groups) if (g.zone?.id == picked) g];
 
                   return Column(
                     children: [
@@ -136,11 +135,13 @@ class _BookScreenState extends ConsumerState<BookScreen> {
                           ),
                           children: [
                             for (final group in shown) ...[
-                              _ZoneHeading(
-                                zone: group.zone,
-                                count: group.services.length,
-                              ),
-                              const SizedBox(height: 10),
+                              if (group.zone != null) ...[
+                                _ZoneHeading(
+                                  zone: group.zone!,
+                                  count: group.services.length,
+                                ),
+                                const SizedBox(height: 10),
+                              ],
                               _ServiceList(group: group),
                               const SizedBox(height: 22),
                             ],
@@ -195,11 +196,11 @@ class _ZoneTabs extends StatelessWidget {
             ),
             for (final group in groups)
               _ZoneTab(
-                key: Key('zone-tab-${group.zone.id}'),
-                label: group.zone.name,
-                active: picked == group.zone.id,
-                accent: colors.resolveZoneForeground(group.zone.color),
-                onTap: () => onPick(group.zone.id),
+                key: Key('zone-tab-${group.zone!.id}'),
+                label: group.zone!.name,
+                active: picked == group.zone!.id,
+                accent: colors.resolveZoneForeground(group.zone!.color),
+                onTap: () => onPick(group.zone!.id),
               ),
           ],
         ),
@@ -317,13 +318,16 @@ class _ServiceList extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.appColors;
-    final accent = colors.resolveZoneForeground(group.zone.color);
+    final zone = group.zone;
+    final accent = zone == null
+        ? colors.primaryRed
+        : colors.resolveZoneForeground(zone.color);
     final cards = [
       for (final s in group.services)
         _ServiceCard(
           service: s,
           accent: accent,
-          zoneIcon: group.zone.iconData,
+          zoneIcon: zone?.iconData ?? Icons.event_available_rounded,
         ),
     ];
 

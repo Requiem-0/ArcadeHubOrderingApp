@@ -6,6 +6,70 @@ import '../network/api_client.dart';
 import '../../features/orders/data/order_model.dart';
 import '../../features/orders/data/sample_orders.dart';
 
+/// Authoritative quote returned by `POST /api/ticket` with `dryRun: true`.
+class TicketQuote {
+  final double subtotal;
+  final double couponSaving;
+  final double offerSaving;
+  final double discount;
+  final double taxAmount;
+  final double grandTotal;
+
+  const TicketQuote({
+    required this.subtotal,
+    required this.couponSaving,
+    required this.offerSaving,
+    required this.discount,
+    required this.taxAmount,
+    required this.grandTotal,
+  });
+
+  double get totalSaving =>
+      (couponSaving + offerSaving) > 0 ? (couponSaving + offerSaving) : discount;
+
+  factory TicketQuote.fromJson(Map<String, dynamic> json) {
+    Map<String, dynamic> root = json;
+    if (root['data'] is Map<String, dynamic>) {
+      root = root['data'] as Map<String, dynamic>;
+    } else if (root['response'] is Map<String, dynamic>) {
+      root = root['response'] as Map<String, dynamic>;
+    }
+    if (root['Ticket'] is Map<String, dynamic>) {
+      root = root['Ticket'] as Map<String, dynamic>;
+    } else if (root['ticket'] is Map<String, dynamic>) {
+      root = root['ticket'] as Map<String, dynamic>;
+    }
+
+    double numField(List<String> keys) {
+      for (final k in keys) {
+        final v = root[k] ?? json[k];
+        if (v is num) return v.toDouble();
+        if (v is String) {
+          final parsed = double.tryParse(v);
+          if (parsed != null) return parsed;
+        }
+      }
+      return 0.0;
+    }
+
+    final couponSaving = numField(['couponSaving', 'couponDiscount']);
+    final offerSaving = numField(['offerSaving', 'offerDiscount']);
+    final discount = numField(['discount']);
+    final taxAmount = numField(['taxAmount', 'tax', 'vat']);
+    final grandTotal = numField(['grandTotal', 'total']);
+    final subtotal = numField(['subTotal', 'subtotal', 'total']);
+
+    return TicketQuote(
+      subtotal: subtotal,
+      couponSaving: couponSaving,
+      offerSaving: offerSaving,
+      discount: discount,
+      taxAmount: taxAmount,
+      grandTotal: grandTotal,
+    );
+  }
+}
+
 class OrderRepository {
   final ApiClient _client;
 
@@ -92,6 +156,38 @@ class OrderRepository {
     }
   }
 
+  /// Preview authoritative checkout totals (`dryRun: true`) via `POST /api/ticket`.
+  Future<TicketQuote?> previewTicketQuote({
+    required List<Map<String, dynamic>> items,
+    List<String>? codes,
+    String? code,
+    String? couponCode,
+    String? spot,
+    String? paymentMethod,
+  }) async {
+    final targetBizId = AppConstants.activeBusinessId;
+    final payload = <String, dynamic>{
+      'businessId': targetBizId,
+      'dryRun': true,
+      'ticketName': spot != null && spot.isNotEmpty ? 'Table $spot' : 'Online Order',
+      'items': items,
+      'paymentMethod': paymentMethod ?? 'cash',
+      if (codes != null && codes.isNotEmpty) 'codes': codes,
+      if (code != null && code.isNotEmpty) 'code': code,
+      if (couponCode != null && couponCode.isNotEmpty) 'couponCode': couponCode,
+    };
+
+    try {
+      final response = await _client.post('/ticket/', body: payload);
+      if (response is Map<String, dynamic>) {
+        return TicketQuote.fromJson(response);
+      }
+    } catch (e) {
+      dev.log('Ticket dryRun quote error: $e', name: 'OrderRepository');
+    }
+    return null;
+  }
+
   /// Create checkout ticket / place order
   Future<OrderModel> createTicket({
     required List<Map<String, dynamic>> items,
@@ -99,6 +195,10 @@ class OrderRepository {
     String? spot,
     String? paymentMethod,
     String? note,
+    List<String>? codes,
+    String? code,
+    String? couponCode,
+    double discountAmount = 0,
   }) async {
     final targetBizId = AppConstants.activeBusinessId;
     final payload = <String, dynamic>{
@@ -107,11 +207,14 @@ class OrderRepository {
       'items': items,
       'total': totalAmount,
       'grandTotal': totalAmount,
-      'discount': 0,
+      'discount': discountAmount,
       'paymentMethod': paymentMethod ?? 'cash',
       'paidStatus': 'pending',
       if (spot case final s?) 'table': s,
       if (note case final n?) 'note': n,
+      if (codes != null && codes.isNotEmpty) 'codes': codes,
+      if (code != null && code.isNotEmpty) 'code': code,
+      if (couponCode != null && couponCode.isNotEmpty) 'couponCode': couponCode,
     };
 
     try {

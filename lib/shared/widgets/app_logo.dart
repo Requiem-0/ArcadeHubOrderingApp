@@ -4,6 +4,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import '../../core/brandkit/app_colors.dart';
 import '../../core/brandkit/app_text_styles.dart';
+import '../../core/brandkit/app_theme_colors.dart';
 import '../../core/constants.dart';
 
 /// Path to the Arcade Hub wordmark.
@@ -32,6 +33,7 @@ class AppLogo extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = context.appColors;
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -48,13 +50,13 @@ class AppLogo extends StatelessWidget {
           SizedBox(height: compact ? 8 : 14),
           Text(
             AppConstants.appName,
-            style: AppTextStyles.headingM(AppColors.textLight),
+            style: AppTextStyles.headingM(colors.textPrimary),
           ),
           if (!compact) ...[
             const SizedBox(height: 4),
             Text(
               AppConstants.appTagline,
-              style: AppTextStyles.bodyS(AppColors.textMutedLight),
+              style: AppTextStyles.bodyS(colors.textMuted),
             ),
           ],
         ],

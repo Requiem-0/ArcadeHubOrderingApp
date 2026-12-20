@@ -21,6 +21,11 @@ abstract final class AppConstants {
   /// one at 3:30.
   static const int bookingSlotMinutes = 5;
 
+  /// Whether bookable items are sorted into zones. Off while the POS allows
+  /// one category per product, which leaves nothing reliable to say which
+  /// zone an item belongs to. Not const so tests can cover both.
+  static bool groupBookingsByZone = false;
+
   // TESTING ONLY: set a number here and booking requests go to it instead of
   // the venue. Must be null in anything that leaves the laptop.
   static const String? whatsappTestNumber = null;

@@ -134,7 +134,7 @@ const List<_Block> _kBlocks = [
 
 const List<_Road> _kRoads = [
   _Road(0, 8.0, [12.5, 101.0, 11.7, 57.4, 11.9, 23.2, 11.8, 13.3, 11.7, -31.2, 11.7, -42.3, 11.4, -50.3, 10.3, -96.7, 10.2, -101.0]),
-  _Road(2, 5.0, [-101.0, 9.8, -99.4, 10.2, -84.7, 12.5, -53.4, 18.0, -41.6, 19.8, -29.9, 22.5, -19.9, 23.6, 11.9, 23.2, 22.8, 22.4]),
+  _Road(0, 8.0, [-101.0, 9.8, -99.4, 10.2, -84.7, 12.5, -53.4, 18.0, -41.6, 19.8, -29.9, 22.5, -19.9, 23.6, 11.9, 23.2, 22.8, 22.4]),
   _Road(2, 5.0, [-101.0, 37.7, -100.2, 35.2, -99.4, 15.6, -99.4, 10.2]),
   _Road(1, 7.0, [22.5, 56.7, 63.7, 54.1, 86.4, 58.2, 101.0, 63.4]),
   _Road(3, 3.5, [22.0, -42.3, 58.3, -42.8, 63.4, -44.3, 70.4, -47.9, 78.9, -53.5]),
@@ -147,8 +147,8 @@ const List<_Road> _kRoads = [
 ];
 
 const List<_Label> _kRoadLabels = [
-  _Label('New Road', 17.0, 38.0, 0),
-  _Label('Pragati Marg', -52.3, 18.1, 1),
+  _Label('New Road', 17.0, -22.0, 0),
+  _Label('Pragati Marg', -32.0, 21.0, 0),
 ];
 
 // Not from OpenStreetMap: ground the venue told us about.
@@ -157,10 +157,9 @@ const List<_Ground> _kGroundAreas = [
 ];
 
 const List<_Label> _kLandmarks = [
-  _Label('Bhat-Bhateni', -34.0, -90.3, -1, 17.0),
+  _Label('Bhat-Bhateni', -53.9, -59.5, -1, 17.0),
   _Label('Mantra Thakali', -47.8, 8.0, -1, 10.0),
-  _Label('Kaski Model Hospital', -35.6, 36.7, 0, 12.8),
-  _Label('City Square', 60.8, -34.5, 1, 19.2),
-  _Label('Bro Bakery', 38.3, 49.4, 1, 9.6),
-  _Label('Juju Wears', -11.4, 81.7, 0, 6.4),
+  _Label('Kaski Model Hospital', -35.6, 37.7, 0, 12.8),
+  _Label('City Square', 64.2, -33.1, 1, 19.2),
+  _Label('Bro Bakery', 39.7, 48.7, 1, 9.6),
 ];

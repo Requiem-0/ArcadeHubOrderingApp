@@ -1,7 +1,6 @@
 // lib/core/brandkit/app_text_styles.dart
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
-import 'app_colors.dart';
 
 /// Typography system for Arcade Hub.
 /// Heading: DM Serif Display | Body: DM Sans | Mono: JetBrains Mono

@@ -331,7 +331,9 @@ class ExperienceDetailScreen extends ConsumerWidget {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            'Available Stations & Services',
+                            AppConstants.groupBookingsByZone
+                                ? 'Available Stations & Services'
+                                : 'Everything You Can Book',
                             style: GoogleFonts.outfit(
                               fontSize: 18,
                               fontWeight: FontWeight.bold,

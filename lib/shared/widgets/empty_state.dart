@@ -1,7 +1,7 @@
 // lib/shared/widgets/empty_state.dart
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
-import '../../core/brandkit/app_colors.dart';
+import '../../core/brandkit/app_theme_colors.dart';
 
 class EmptyState extends StatelessWidget {
   final String? icon;
@@ -23,6 +23,9 @@ class EmptyState extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = context.appColors;
+    final primaryColor = iconColor ?? colors.primaryRed;
+
     return Center(
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 32, vertical: 40),
@@ -35,14 +38,14 @@ class EmptyState extends StatelessWidget {
                 height: 76,
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
-                  color: (iconColor ?? AppColors.primaryRed).withValues(alpha: 0.12),
+                  color: primaryColor.withValues(alpha: 0.12),
                   border: Border.all(
-                    color: (iconColor ?? AppColors.primaryRed).withValues(alpha: 0.3),
+                    color: primaryColor.withValues(alpha: 0.3),
                     width: 1.5,
                   ),
                   boxShadow: [
                     BoxShadow(
-                      color: (iconColor ?? AppColors.primaryRed).withValues(alpha: 0.25),
+                      color: primaryColor.withValues(alpha: 0.25),
                       blurRadius: 20,
                       offset: const Offset(0, 4),
                     ),
@@ -51,7 +54,7 @@ class EmptyState extends StatelessWidget {
                 child: Icon(
                   iconData,
                   size: 34,
-                  color: iconColor ?? AppColors.primaryRed,
+                  color: primaryColor,
                 ),
               )
             else if (icon != null)
@@ -62,7 +65,7 @@ class EmptyState extends StatelessWidget {
               style: GoogleFonts.outfit(
                 fontSize: 20,
                 fontWeight: FontWeight.bold,
-                color: AppColors.textLight,
+                color: colors.textPrimary,
               ),
               textAlign: TextAlign.center,
             ),
@@ -73,7 +76,7 @@ class EmptyState extends StatelessWidget {
                 subtitle,
                 style: GoogleFonts.dmSans(
                   fontSize: 13.5,
-                  color: AppColors.textMutedLight,
+                  color: colors.textMuted,
                   height: 1.4,
                 ),
                 textAlign: TextAlign.center,

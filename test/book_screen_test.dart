@@ -5,10 +5,16 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:arcadehuborderingapp/core/brandkit/app_theme.dart';
+import 'package:arcadehuborderingapp/core/constants.dart';
+import 'package:arcadehuborderingapp/core/repositories/service_repository.dart';
 import 'package:arcadehuborderingapp/features/services/book_screen.dart';
 
 void main() {
-  setUp(() => SharedPreferences.setMockInitialValues({}));
+  setUp(() {
+    SharedPreferences.setMockInitialValues({});
+    AppConstants.groupBookingsByZone = true;
+  });
+  tearDown(() => AppConstants.groupBookingsByZone = false);
 
   Future<void> pumpBook(WidgetTester tester, {double width = 390}) async {
     tester.view.physicalSize = Size(width, 1400);
@@ -32,7 +38,7 @@ void main() {
 
     expect(find.text('Book'), findsOneWidget);
     expect(
-      find.text('10:00 AM - 10:00 PM · confirmed on WhatsApp'),
+      find.text('10:00 AM - 10:00 PM'),
       findsOneWidget,
     );
     expect(tester.takeException(), isNull);
@@ -174,5 +180,43 @@ void main() {
     final second = tester.getRect(cards.at(1));
     expect(second.left, greaterThan(first.right));
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('is one plain list with zone sorting off', (tester) async {
+    AppConstants.groupBookingsByZone = false;
+    await pumpBook(tester);
+
+    expect(find.byKey(const Key('zone-tab-all')), findsNothing);
+    expect(find.text('Area 51'), findsNothing);
+    expect(find.text('PS5 Console Rental'), findsOneWidget);
+    expect(find.text('Private Room Booking'), findsOneWidget);
+    expect(find.text('Book now'), findsNWidgets(4));
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('shows empty state when no services are in POS', (tester) async {
+    tester.view.physicalSize = const Size(390, 1400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+
+    final router = GoRouter(
+      initialLocation: '/book',
+      routes: [GoRoute(path: '/book', builder: (_, _) => const BookScreen())],
+    );
+    await tester.pumpWidget(ProviderScope(
+      overrides: [
+        serviceRepositoryProvider.overrideWithValue(
+          ServiceRepository(null, false),
+        ),
+      ],
+      child: MaterialApp.router(theme: AppTheme.dark, routerConfig: router),
+    ));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Nothing to book right now'), findsOneWidget);
+    expect(
+      find.text('Ask at the counter and they will sort you out.'),
+      findsOneWidget,
+    );
   });
 }

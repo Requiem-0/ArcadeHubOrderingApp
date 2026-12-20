@@ -36,7 +36,7 @@ void main() {
     await pumpBooking(tester, '/service-booking?serviceId=srv-ps5');
 
     expect(find.text('PS5 Console Rental'), findsOneWidget);
-    expect(find.text('Request on WhatsApp'), findsOneWidget);
+    expect(find.text('Request booking'), findsOneWidget);
     // The wheel opens on the first time available, so only the date is
     // still missing from the footer.
     expect(find.textContaining('10:00 AM · 2 people'), findsOneWidget);
@@ -133,9 +133,15 @@ void main() {
 
     // Five-minute steps, so 3:35 is as reachable as 3:30. Only the rows near
     // the middle of the wheel are built, so this checks the next ones along.
-    expect(find.text('00'), findsOneWidget);
-    expect(find.text('05'), findsOneWidget);
-    expect(find.text('10'), findsOneWidget);
+    // Scoped to the wheel: the calendar beside it numbers its days too, and
+    // which numbers those are depends on the day the test runs.
+    Finder onWheel(String text) => find.descendant(
+      of: find.byKey(const Key('booking-minute-wheel')),
+      matching: find.text(text),
+    );
+    expect(onWheel('00'), findsOneWidget);
+    expect(onWheel('05'), findsOneWidget);
+    expect(onWheel('10'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 

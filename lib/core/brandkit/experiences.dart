@@ -125,10 +125,10 @@ const List<ArcadeExperience> kArcadeExperiences = [
     color: Color(0xFFA855F7),
     // Unconfirmed: the outdoor space, the table tennis, the beer pong and the
     // neon garden were all ours.
-    subtitle: 'Area 51',
-    tagline: 'Area 51',
-    description: 'Ask at the counter.',
-    shortDesc: 'Area 51',
+    subtitle: 'VR · Lasers · Lounge',
+    tagline: 'VR · Lasers · Lounge',
+    description: 'Immersive VR gaming, laser challenges, and neon lounge space.',
+    shortDesc: 'VR & Lasers',
     featureTag: 'Zone',
     type: ExperienceType.gaming,
     capacity: '20 Guests',

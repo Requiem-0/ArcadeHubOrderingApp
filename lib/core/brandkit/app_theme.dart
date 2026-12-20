@@ -53,7 +53,7 @@ class AppTheme {
       colorScheme: colorScheme,
       scaffoldBackgroundColor: colors.scaffold,
       cardColor: colors.card,
-      dividerColor: colors.border,
+      dividerColor: colors.borderSubtle,
       extensions: [colors],
       textTheme: GoogleFonts.dmSansTextTheme().apply(
         bodyColor: colors.textPrimary,
@@ -85,7 +85,8 @@ class AppTheme {
         style: ElevatedButton.styleFrom(
           backgroundColor: colors.primaryRed,
           foregroundColor: Colors.white,
-          elevation: isDark ? 0 : 2,
+          shadowColor: colors.primaryRed.withValues(alpha: isDark ? 0 : 0.35),
+          elevation: isDark ? 0 : 3,
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(radiusL),
           ),
@@ -113,15 +114,15 @@ class AppTheme {
       ),
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
-        fillColor: colors.surface,
+        fillColor: colors.card,
         contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
         border: OutlineInputBorder(
           borderRadius: BorderRadius.circular(radiusSM),
-          borderSide: BorderSide(color: colors.border, width: 1.5),
+          borderSide: BorderSide(color: colors.border, width: 1.2),
         ),
         enabledBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(radiusSM),
-          borderSide: BorderSide(color: colors.border, width: 1.5),
+          borderSide: BorderSide(color: colors.border, width: 1.2),
         ),
         focusedBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(radiusSM),

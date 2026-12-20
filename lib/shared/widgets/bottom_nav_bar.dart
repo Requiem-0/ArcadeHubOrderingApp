@@ -19,11 +19,32 @@ class AppBottomNavBar extends ConsumerWidget {
   // they get shapes that can't be mistaken for each other: a calendar against
   // a bag.
   static const _tabs = [
-    _TabItem(icon: Icons.home_outlined, activeIcon: Icons.home_rounded, label: 'Home'),
-    _TabItem(icon: Icons.restaurant_menu_outlined, activeIcon: Icons.restaurant_menu_rounded, label: 'Menu'),
-    _TabItem(icon: Icons.event_available_outlined, activeIcon: Icons.event_available_rounded, label: 'Book'),
-    _TabItem(icon: Icons.shopping_bag_outlined, activeIcon: Icons.shopping_bag_rounded, label: 'Cart', showBadge: true),
-    _TabItem(icon: Icons.person_outline_rounded, activeIcon: Icons.person_rounded, label: 'Profile'),
+    _TabItem(
+      icon: Icons.home_outlined,
+      activeIcon: Icons.home_rounded,
+      label: 'Home',
+    ),
+    _TabItem(
+      icon: Icons.restaurant_menu_outlined,
+      activeIcon: Icons.restaurant_menu_rounded,
+      label: 'Menu',
+    ),
+    _TabItem(
+      icon: Icons.event_available_outlined,
+      activeIcon: Icons.event_available_rounded,
+      label: 'Book',
+    ),
+    _TabItem(
+      icon: Icons.shopping_bag_outlined,
+      activeIcon: Icons.shopping_bag_rounded,
+      label: 'Cart',
+      showBadge: true,
+    ),
+    _TabItem(
+      icon: Icons.person_outline_rounded,
+      activeIcon: Icons.person_rounded,
+      label: 'Profile',
+    ),
   ];
 
   @override
@@ -47,7 +68,7 @@ class AppBottomNavBar extends ConsumerWidget {
                 border: Border.all(
                   color: colors.isDark
                       ? Colors.white.withValues(alpha: 0.12)
-                      : const Color(0xFFD1D5DB),
+                      : colors.border,
                   width: 1.2,
                 ),
                 boxShadow: colors.isDark
@@ -73,23 +94,20 @@ class AppBottomNavBar extends ConsumerWidget {
                       ],
               ),
               child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
+                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
+                // Every tab is named, so every tab takes the same width: the
+                // row cannot shuffle sideways as the selection moves.
                 child: Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: List.generate(_tabs.length, (i) {
                     final tab = _tabs[i];
-                    final active = currentIndex == i;
-                    final badge = tab.showBadge && cartCount > 0 ? cartCount : 0;
-
-                    final button = _NavButton(
-                      tab: tab,
-                      active: active,
-                      badge: badge,
-                      onTap: () => onTap(i),
+                    return Expanded(
+                      child: _NavButton(
+                        tab: tab,
+                        active: currentIndex == i,
+                        badge: tab.showBadge && cartCount > 0 ? cartCount : 0,
+                        onTap: () => onTap(i),
+                      ),
                     );
-                    // Icons keep their size; on a narrow phone the active
-                    // tab's label is what gives way.
-                    return active ? Flexible(child: button) : button;
                   }),
                 ),
               ),
@@ -118,74 +136,93 @@ class _NavButton extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = context.appColors;
     final activeColor = colors.primaryRed;
-    final inactiveColor = colors.isDark ? colors.textMuted : const Color(0xFF475569);
-    
-    return GestureDetector(
-      onTap: onTap,
-      behavior: HitTestBehavior.opaque,
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 220),
-        curve: Curves.easeOutCubic,
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-        decoration: BoxDecoration(
-          color: active
-              ? (colors.isDark
-                  ? colors.primaryRed.withValues(alpha: 0.18)
-                  : colors.primaryRed.withValues(alpha: 0.10))
-              : Colors.transparent,
-          borderRadius: BorderRadius.circular(22),
-        ),
-        child: Row(
+    final inactiveColor = colors.isDark
+        ? colors.textMuted
+        : const Color(0xFF475569);
+
+    return Semantics(
+      button: true,
+      selected: active,
+      label: tab.label,
+      child: GestureDetector(
+        onTap: onTap,
+        behavior: HitTestBehavior.opaque,
+        child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Stack(
-              clipBehavior: Clip.none,
-              children: [
-                Icon(
-                  active ? (tab.activeIcon ?? tab.icon) : tab.icon,
-                  color: active ? activeColor : inactiveColor,
-                  size: active ? 24 : 22,
-                ),
-                if (badge > 0)
-                  Positioned(
-                    top: -4,
-                    right: -6,
-                    child: Container(
-                      padding: const EdgeInsets.all(4),
-                      decoration: BoxDecoration(
-                        color: colors.primaryRed,
-                        shape: BoxShape.circle,
-                      ),
-                      child: Text(
-                        '$badge',
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 10,
-                          fontWeight: FontWeight.bold,
-                          height: 1,
+            // The tint sits behind the icon alone. Wrapping the name in it as
+            // well made the selected tab a different shape from its
+            // neighbours, which is what the old bar did to find room for it.
+            AnimatedContainer(
+              duration: const Duration(milliseconds: 220),
+              curve: Curves.easeOutCubic,
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
+              decoration: BoxDecoration(
+                color: active
+                    ? (colors.isDark
+                          ? colors.primaryRed.withValues(alpha: 0.18)
+                          : colors.primaryRed.withValues(alpha: 0.10))
+                    : Colors.transparent,
+                borderRadius: BorderRadius.circular(999),
+              ),
+              child: Stack(
+                clipBehavior: Clip.none,
+                children: [
+                  Icon(
+                    active ? (tab.activeIcon ?? tab.icon) : tab.icon,
+                    color: active ? activeColor : inactiveColor,
+                    size: 22,
+                  ),
+                  if (badge > 0)
+                    Positioned(
+                      top: -4,
+                      right: -6,
+                      child: Container(
+                        padding: const EdgeInsets.all(4),
+                        decoration: BoxDecoration(
+                          color: colors.primaryRed,
+                          shape: BoxShape.circle,
+                        ),
+                        child: Text(
+                          '$badge',
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 10,
+                            fontWeight: FontWeight.bold,
+                            height: 1,
+                          ),
                         ),
                       ),
                     ),
-                  ),
-              ],
+                ],
+              ),
             ),
-            if (active) ...[
-              const SizedBox(width: 6),
-              Flexible(
+            const SizedBox(height: 2),
+            // The name is always there; selecting a tab colours it and weights
+            // it rather than making it appear, so the row never reflows.
+            AnimatedDefaultTextStyle(
+              duration: const Duration(milliseconds: 220),
+              curve: Curves.easeOutCubic,
+              style: TextStyle(
+                color: active ? activeColor : inactiveColor,
+                fontSize: 10.5,
+                height: 1.1,
+                fontWeight: active ? FontWeight.w800 : FontWeight.w600,
+                letterSpacing: -0.1,
+              ),
+              child: Padding(
+                // A hair of room each side, so the longest name never runs
+                // into the one beside it.
+                padding: const EdgeInsets.symmetric(horizontal: 2),
                 child: Text(
                   tab.label,
                   maxLines: 1,
                   overflow: TextOverflow.fade,
                   softWrap: false,
-                  style: TextStyle(
-                    color: activeColor,
-                    fontSize: 13,
-                    fontWeight: FontWeight.w800,
-                    letterSpacing: -0.2,
-                  ),
+                  textAlign: TextAlign.center,
                 ),
               ),
-            ]
+            ),
           ],
         ),
       ),
