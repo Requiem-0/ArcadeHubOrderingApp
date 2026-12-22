@@ -1,10 +1,12 @@
 // lib/core/repositories/booking_repository.dart
 import 'dart:developer' as dev;
+import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../constants.dart';
+import '../models/booking_availability.dart';
 import '../models/booking_request.dart';
 import '../network/api_client.dart';
 import 'auth_repository.dart';
@@ -13,7 +15,14 @@ import 'auth_repository.dart';
 /// venue's number or error message so the customer still has a way through.
 class BookingDeliveryException implements Exception {
   final String message;
-  const BookingDeliveryException(this.message);
+
+  /// The backend's error code, such as `SLOT_TAKEN`, when it sent one.
+  final String? code;
+
+  const BookingDeliveryException(this.message, {this.code});
+
+  /// Another customer got the time first.
+  bool get slotTaken => code == 'SLOT_TAKEN';
 
   @override
   String toString() => message;
@@ -40,6 +49,35 @@ abstract class BookingRepository {
 
   /// Days that are already taken for a zone.
   Future<Set<DateTime>> unavailable({required String zoneId});
+
+  /// Which start times are still free on [day], for a POS product when one is
+  /// given. Null when the venue cannot say, so the caller offers every time
+  /// and leaves the clash to the server.
+  Future<BookingAvailability?> availability({
+    required DateTime day,
+    String? productId,
+  });
+}
+
+/// The backend's error as the customer should read it.
+BookingDeliveryException _deliveryError(ApiException e) {
+  final body = e.body;
+  final code = body is Map ? body['code']?.toString() : null;
+  if (code == 'SLOT_TAKEN') {
+    return BookingDeliveryException(
+      'That time was just taken. Please pick another time.',
+      code: code,
+    );
+  }
+  return BookingDeliveryException(e.message, code: code);
+}
+
+/// Codes that mean the POS product is not set up for booking, so the request
+/// can still go through as an ordinary venue booking.
+bool _productNotBookable(ApiException e) {
+  final body = e.body;
+  final code = body is Map ? body['code']?.toString() : null;
+  return code == 'NOT_BOOKABLE' || code == 'PRODUCT_NOT_FOUND';
 }
 
 /// Real API implementation: communicates directly with Rebuzz POS booking endpoints
@@ -49,8 +87,26 @@ class ApiBookingRepository implements BookingRepository {
 
   final ApiClient _client;
   final String? senderName;
+  final DateTime Function() _now;
 
-  ApiBookingRepository(this._client, {this.senderName});
+  ApiBookingRepository(
+    this._client, {
+    this.senderName,
+    DateTime Function()? now,
+  }) : _now = now ?? DateTime.now;
+
+  /// The last good availability answer per day and product, kept so a dropped
+  /// connection does not change what the time wheel offers. Shared across
+  /// instances, since the repository is rebuilt when the signed-in user
+  /// changes.
+  static final Map<String, ({DateTime at, BookingAvailability value})>
+      _lastKnown = {};
+
+  /// Past this age a remembered answer is no better than offering every time.
+  static const Duration lastKnownLife = Duration(minutes: 10);
+
+  @visibleForTesting
+  static void forgetAvailability() => _lastKnown.clear();
 
   @override
   Future<BookingRequest> submit(BookingRequest request) async {
@@ -67,32 +123,56 @@ class ApiBookingRepository implements BookingRepository {
     // Backend expects 24-hr 'HH:mm'
     final timeStr = request.time;
 
-    // Combine people and zone info into note for venue staff visibility
-    final noteParts = <String>[];
-    if (request.people > 1) {
-      noteParts.add('${request.people} people');
+    // Combine zone info and the customer's own note for venue staff. The
+    // headcount goes in as a number when the booking is tied to a product;
+    // the old free-text form is only for bookings the server cannot link.
+    String noteFor({required bool withPeople}) {
+      final noteParts = <String>[];
+      if (withPeople && request.people > 1) {
+        noteParts.add('${request.people} people');
+      }
+      if (request.zoneName.isNotEmpty &&
+          !request.serviceName
+              .toLowerCase()
+              .contains(request.zoneName.toLowerCase())) {
+        noteParts.add(request.zoneName);
+      }
+      if (request.note != null && request.note!.trim().isNotEmpty) {
+        noteParts.add(request.note!.trim());
+      }
+      return noteParts.join(' · ');
     }
-    if (request.zoneName.isNotEmpty &&
-        !request.serviceName.toLowerCase().contains(request.zoneName.toLowerCase())) {
-      noteParts.add(request.zoneName);
-    }
-    if (request.note != null && request.note!.trim().isNotEmpty) {
-      noteParts.add(request.note!.trim());
-    }
-    final combinedNote = noteParts.join(' · ');
 
-    final body = <String, dynamic>{
-      'businessId': AppConstants.businessId,
-      'name': request.serviceName,
-      'date': dateStr,
-      'time': timeStr,
-      if (combinedNote.isNotEmpty) 'note': combinedNote,
-    };
+    Map<String, dynamic> bodyFor({required bool linked}) {
+      final note = noteFor(withPeople: !linked);
+      return <String, dynamic>{
+        'businessId': AppConstants.businessId,
+        'name': request.serviceName,
+        'date': dateStr,
+        'time': timeStr,
+        'people': request.people,
+        if (linked) ...{
+          'productId': request.productId,
+          if (request.variantId != null) 'variantId': request.variantId,
+          if (request.addonIds.isNotEmpty) 'addonIds': request.addonIds,
+        },
+        if (note.isNotEmpty) 'note': note,
+      };
+    }
 
-    dev.log('Submitting booking to /booking: $body', name: 'ApiBookingRepository');
+    final linked = request.productId != null && request.productId!.isNotEmpty;
+    final body = bodyFor(linked: linked);
 
     try {
-      final response = await _client.post('/booking', body: body);
+      dynamic response;
+      try {
+        response = await _client.post('/booking', body: body);
+      } on ApiException catch (e) {
+        // The POS product is not marked bookable: book it as an ordinary
+        // venue booking instead of refusing the customer.
+        if (!linked || !_productNotBookable(e)) rethrow;
+        response = await _client.post('/booking', body: bodyFor(linked: false));
+      }
       dev.log('Booking submitted successfully: $response', name: 'ApiBookingRepository');
 
       BookingRequest created = request;
@@ -106,7 +186,7 @@ class ApiBookingRepository implements BookingRepository {
       return created;
     } on ApiException catch (e) {
       dev.log('Booking ApiException: ${e.message}', name: 'ApiBookingRepository', error: e);
-      throw BookingDeliveryException(e.message);
+      throw _deliveryError(e);
     } catch (e) {
       dev.log('Booking Error: $e', name: 'ApiBookingRepository', error: e);
       throw BookingDeliveryException('Failed to submit booking: $e');
@@ -161,7 +241,7 @@ class ApiBookingRepository implements BookingRepository {
       await _saveLocalCache(updated);
     } on ApiException catch (e) {
       dev.log('Cancel ApiException: ${e.message}', name: 'ApiBookingRepository', error: e);
-      throw BookingDeliveryException(e.message);
+      throw _deliveryError(e);
     } catch (e) {
       dev.log('Cancel error: $e', name: 'ApiBookingRepository', error: e);
       throw BookingDeliveryException('Failed to cancel booking: $e');
@@ -191,7 +271,7 @@ class ApiBookingRepository implements BookingRepository {
       await _saveLocalCache(updated);
     } on ApiException catch (e) {
       dev.log('Reschedule ApiException: ${e.message}', name: 'ApiBookingRepository', error: e);
-      throw BookingDeliveryException(e.message);
+      throw _deliveryError(e);
     } catch (e) {
       dev.log('Reschedule error: $e', name: 'ApiBookingRepository', error: e);
       throw BookingDeliveryException('Failed to reschedule booking: $e');
@@ -200,6 +280,51 @@ class ApiBookingRepository implements BookingRepository {
 
   @override
   Future<Set<DateTime>> unavailable({required String zoneId}) async => const {};
+
+  @override
+  Future<BookingAvailability?> availability({
+    required DateTime day,
+    String? productId,
+  }) async {
+    final date = DateFormat('yyyy-MM-dd').format(day);
+    Future<BookingAvailability?> fetch(String? product) async {
+      final response = await _client.get(
+        '/booking/availability',
+        queryParams: {
+          'businessId': AppConstants.businessId,
+          'date': date,
+          if (product != null && product.isNotEmpty) 'productId': product,
+        },
+      );
+      final data = response is Map ? response['data'] : null;
+      return data is Map
+          ? BookingAvailability.fromJson(Map<String, dynamic>.from(data))
+          : null;
+    }
+
+    final key = '$date|${productId ?? ''}';
+    try {
+      BookingAvailability? found;
+      try {
+        found = await fetch(productId);
+      } on ApiException catch (e) {
+        if (productId == null || !_productNotBookable(e)) rethrow;
+        found = await fetch(null);
+      }
+      if (found != null) _lastKnown[key] = (at: _now(), value: found);
+      return found;
+    } catch (e) {
+      // Availability is a convenience, so it falls back in two steps: the
+      // last answer for this day if it is recent, and otherwise nothing, which
+      // offers every time in opening hours. The server still refuses a clash.
+      dev.log('Availability unavailable: $e', name: 'ApiBookingRepository');
+      final known = _lastKnown[key];
+      if (known != null && _now().difference(known.at) <= lastKnownLife) {
+        return known.value;
+      }
+      return null;
+    }
+  }
 
   Future<void> _cacheBooking(BookingRequest item) async {
     final current = await _loadLocalCache();
@@ -303,6 +428,12 @@ class WhatsAppBookingRepository implements BookingRepository {
   @override
   Future<Set<DateTime>> unavailable({required String zoneId}) async => const {};
 
+  @override
+  Future<BookingAvailability?> availability({
+    required DateTime day,
+    String? productId,
+  }) async => null;
+
   Future<void> _write(List<BookingRequest> requests) async {
     try {
       final prefs = await SharedPreferences.getInstance();
@@ -339,6 +470,17 @@ final bookingRepositoryProvider = Provider<BookingRepository>((ref) {
   final client = ref.watch(apiClientProvider);
   final name = ref.watch(currentUserProvider).valueOrNull?.name;
   return ApiBookingRepository(client, senderName: name);
+});
+
+/// Which times are free on a day, for one product or the venue as a whole.
+/// Null while unknown or when it cannot be fetched.
+typedef AvailabilityKey = ({DateTime day, String? productId});
+
+final bookingAvailabilityProvider = FutureProvider.autoDispose
+    .family<BookingAvailability?, AvailabilityKey>((ref, key) {
+  return ref
+      .watch(bookingRepositoryProvider)
+      .availability(day: key.day, productId: key.productId);
 });
 
 final myBookingsProvider = FutureProvider<List<BookingRequest>>((ref) async {

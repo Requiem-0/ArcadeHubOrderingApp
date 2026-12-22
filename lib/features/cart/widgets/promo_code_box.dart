@@ -159,7 +159,7 @@ class _PromoCodeBoxState extends ConsumerState<PromoCodeBox> {
                   for (final c in promo.appliedCoupons)
                     _CodeChip(
                       label:
-                          '${c.code} (-${AppConstants.currency} ${c.discount.toStringAsFixed(0)})',
+                          '${c.code} (-${AppConstants.currency} ${AppConstants.amount(c.discount)})',
                       onRemove: () async {
                         await ref
                             .read(cartPromoProvider.notifier)
@@ -181,7 +181,7 @@ class _PromoCodeBoxState extends ConsumerState<PromoCodeBox> {
                 if (promo.offerCode != null)
                   _CodeChip(
                     label:
-                        '${promo.offerCode} (-${AppConstants.currency} ${promo.offerDiscount.toStringAsFixed(0)})',
+                        '${promo.offerCode} (-${AppConstants.currency} ${AppConstants.amount(promo.offerDiscount)})',
                     onRemove: () async {
                       await ref
                           .read(cartPromoProvider.notifier)
@@ -212,7 +212,7 @@ class _PromoCodeBoxState extends ConsumerState<PromoCodeBox> {
                         ),
                         const SizedBox(width: 4),
                         Text(
-                          '${promo.offerName} (-${AppConstants.currency} ${promo.offerDiscount.toStringAsFixed(0)})',
+                          '${promo.offerName} (-${AppConstants.currency} ${AppConstants.amount(promo.offerDiscount)})',
                           style: GoogleFonts.dmSans(
                             fontSize: 12,
                             fontWeight: FontWeight.w700,

@@ -41,10 +41,15 @@ class ProductVariant {
   final String label;
   final double price;
 
+  /// The id of the variant group this option belongs to. An order names the
+  /// group as well as the option, so it is kept; empty when the source has none.
+  final String groupId;
+
   const ProductVariant({
     required this.id,
     required this.label,
     required this.price,
+    this.groupId = '',
   });
 
   factory ProductVariant.fromJson(Map<String, dynamic> json) {
@@ -52,6 +57,7 @@ class ProductVariant {
       id: json['_id']?.toString() ?? json['id']?.toString() ?? '',
       label: json['label']?.toString() ?? json['name']?.toString() ?? '',
       price: (json['price'] as num?)?.toDouble() ?? 0.0,
+      groupId: json['groupId']?.toString() ?? '',
     );
   }
 
@@ -59,6 +65,7 @@ class ProductVariant {
         'id': id,
         'label': label,
         'price': price,
+        if (groupId.isNotEmpty) 'groupId': groupId,
       };
 }
 
@@ -148,6 +155,15 @@ class ProductModel {
   final List<ProductVariant> variants;
   final List<ProductAddon> addons;
 
+  /// Whether VAT applies to this item. The POS marks it per product, and the
+  /// server charges tax on taxable lines only. Taxable unless the POS says not.
+  final bool isTaxable;
+
+  /// Whether the product's discounts apply to every sale. The POS can mark
+  /// them "selective" instead, meaning staff pick them per order, and then
+  /// the customer's price is the full one.
+  final bool discountsApplyAlways;
+
   const ProductModel({
     required this.id,
     required this.name,
@@ -166,6 +182,8 @@ class ProductModel {
     this.image,
     this.variants = const [],
     this.addons = const [],
+    this.isTaxable = true,
+    this.discountsApplyAlways = true,
   });
 
   factory ProductModel.fromJson(Map<String, dynamic> json) {
@@ -203,6 +221,7 @@ class ProductModel {
           id: v['_id']?.toString() ?? '',
           label: label,
           price: (v['price'] as num?)?.toDouble() ?? 0.0,
+          groupId: rawVariants['_id']?.toString() ?? '',
         );
       }).toList();
     }
@@ -259,6 +278,8 @@ class ProductModel {
       image: AppConstants.resolveImageUrl(rawImg),
       variants: parsedVariants,
       addons: parsedAddons,
+      isTaxable: json['isTaxable'] as bool? ?? true,
+      discountsApplyAlways: json['discountType']?.toString() != 'selective',
     );
   }
 
@@ -267,11 +288,25 @@ class ProductModel {
   List<String> get allCategories =>
       categories.isEmpty ? [category] : categories;
 
+  /// The zone named by a `Book-<Zone>` category ("Book-Area51",
+  /// "Book - Area 51", "Book_Rooftop"), or null when [category] is not one.
+  /// One category says both that the item is bookable and where, which a POS
+  /// that allows a single category per product needs. "Bookings" is not one:
+  /// the prefix must be followed by a separator.
+  static String? bookingZoneOf(String category) {
+    final m = RegExp(r'^\s*book\s*[-_:]+\s*(.+?)\s*$', caseSensitive: false)
+        .firstMatch(category);
+    return m?.group(1);
+  }
+
   /// Marked in the POS as something to book rather than to order.
   bool get isBookable {
     final inCategory = allCategories.any((c) {
       final name = c.toLowerCase().trim();
-      return name.contains('booking') || name == 'services' || name == 'service';
+      return name.contains('booking') ||
+          name == 'services' ||
+          name == 'service' ||
+          bookingZoneOf(c) != null;
     });
     return inCategory ||
         tags.any((t) {
@@ -299,35 +334,38 @@ class ProductModel {
         image: image,
         variants: variants,
         addons: addons,
+        isTaxable: isTaxable,
+        discountsApplyAlways: discountsApplyAlways,
       );
+
+  /// The price before any discount: the product's own, or its first priced
+  /// variant when the product itself carries none.
+  double get listPrice {
+    if (price > 0 || variants.isEmpty) return price;
+    return variants
+        .firstWhere((v) => v.price > 0, orElse: () => variants.first)
+        .price;
+  }
+
+  /// [base] after the product's own discounts, the way the server charges it.
+  /// A variant's price is discounted the same as the product's. Discounts the
+  /// POS marks selective are left off, since staff choose those per order.
+  double discountedPrice(double base) {
+    if (!discountsApplyAlways || base <= 0) return base;
+    var current = base;
+    for (final d in discounts) {
+      if (d.rate <= 0) continue;
+      current -= d.type == 'percentage' ? base * (d.rate / 100) : d.rate;
+    }
+    return current < 0 ? 0.0 : current;
+  }
 
   /// Effective price to charge after applying offer price or item discounts
   double get effectivePrice {
-    double base = price;
-    if (base == 0.0 && variants.isNotEmpty) {
-      final positiveVariant = variants.firstWhere(
-        (v) => v.price > 0,
-        orElse: () => variants.first,
-      );
-      base = positiveVariant.price;
-    }
     if (usesOfferPrice && offerPrice != null && offerPrice! > 0) {
       return offerPrice!;
     }
-    // Check item-level discounts
-    final activeDiscs = discounts.where((d) => d.rate > 0).toList();
-    if (activeDiscs.isNotEmpty && base > 0) {
-      double current = base;
-      for (final d in activeDiscs) {
-        if (d.type == 'percentage') {
-          current -= (base * (d.rate / 100));
-        } else {
-          current -= d.rate;
-        }
-      }
-      return current < 0 ? 0.0 : current;
-    }
-    return base;
+    return discountedPrice(listPrice);
   }
 
   /// Original regular price before discount (if discounted)
@@ -335,13 +373,7 @@ class ProductModel {
     if (originalPrice != null && originalPrice! > effectivePrice) {
       return originalPrice;
     }
-    if (usesOfferPrice && offerPrice != null && price > offerPrice!) {
-      return price;
-    }
-    final activeDiscs = discounts.where((d) => d.rate > 0).toList();
-    if (activeDiscs.isNotEmpty && price > effectivePrice) {
-      return price;
-    }
+    if (listPrice > effectivePrice) return listPrice;
     return null;
   }
 

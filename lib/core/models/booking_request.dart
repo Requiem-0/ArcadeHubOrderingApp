@@ -40,6 +40,13 @@ class BookingRequest {
   final String? customerName;
   final String? customerPhone;
 
+  // What the backend needs to hold the right slot and price it itself. Only
+  // sent with a new booking; the server returns them, the local cache does not
+  // keep them.
+  final String? productId;
+  final String? variantId;
+  final List<String> addonIds;
+
   const BookingRequest({
     required this.id,
     required this.serviceId,
@@ -59,6 +66,9 @@ class BookingRequest {
     this.employeeEmail,
     this.customerName,
     this.customerPhone,
+    this.productId,
+    this.variantId,
+    this.addonIds = const [],
   });
 
   /// Formatted friendly 12-hour time for display (e.g. "18:30" -> "6:30 PM").
@@ -122,6 +132,9 @@ class BookingRequest {
     required int people,
     String? note,
     double? price,
+    String? productId,
+    String? variantId,
+    List<String> addonIds = const [],
   }) {
     final now = DateTime.now();
     return BookingRequest(
@@ -138,6 +151,9 @@ class BookingRequest {
       status: BookingStatus.requested,
       rawStatus: 'pending',
       createdAt: now,
+      productId: productId,
+      variantId: variantId,
+      addonIds: addonIds,
     );
   }
 
@@ -160,6 +176,9 @@ class BookingRequest {
     String? employeeEmail,
     String? customerName,
     String? customerPhone,
+    String? productId,
+    String? variantId,
+    List<String>? addonIds,
   }) =>
       BookingRequest(
         id: id ?? this.id,
@@ -180,6 +199,9 @@ class BookingRequest {
         employeeEmail: employeeEmail ?? this.employeeEmail,
         customerName: customerName ?? this.customerName,
         customerPhone: customerPhone ?? this.customerPhone,
+        productId: productId ?? this.productId,
+        variantId: variantId ?? this.variantId,
+        addonIds: addonIds ?? this.addonIds,
       );
 
   Map<String, dynamic> toJson() => {
@@ -282,6 +304,11 @@ class BookingRequest {
       employeeEmail: json['employeeEmail']?.toString() ?? fallback?.employeeEmail,
       customerName: json['customerName']?.toString() ?? fallback?.customerName,
       customerPhone: json['customerPhone']?.toString() ?? fallback?.customerPhone,
+      productId: json['productId']?.toString() ?? fallback?.productId,
+      variantId: json['variantId']?.toString() ?? fallback?.variantId,
+      addonIds: json['addonIds'] is List
+          ? [for (final a in json['addonIds'] as List) a.toString()]
+          : (fallback?.addonIds ?? const []),
     );
   }
 

@@ -7,9 +7,11 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../../../core/brandkit/app_theme_colors.dart';
 import '../../../shared/widgets/app_logo.dart';
+import 'mini_hub_slide.dart';
 import 'venue_floor_plan.dart';
 
 part 'venue_map_data.dart';
+part 'mini_hub_map_data.dart';
 
 const double _kVenueLat = 28.2210429;
 const double _kVenueLon = 83.9869353;
@@ -23,6 +25,9 @@ const Map<String, double> _kLandmarkTextSize = {
   'Mantra Thakali': 9,
   'Kaski Model Hospital': 9,
   'Bro Bakery': 9,
+  // Mini Arcade Hub map
+  'Meerkat Park': 11,
+  'Lakeside': 14,
 };
 
 /// Opens the same block map the home screen shows, for entry points that
@@ -68,10 +73,52 @@ Future<void> showVenueMap(BuildContext context) {
   );
 }
 
-/// "Find us" card: an isometric miniature of the block around the venue with
-/// a directions action underneath.
-class VenueMapCard extends StatelessWidget {
+/// "Find us" card: two slides. The first is an isometric miniature of the
+/// block around the venue with a directions action underneath; the second is
+/// the Mini Arcade Hub in Meerkat Park.
+class VenueMapCard extends StatefulWidget {
   const VenueMapCard({super.key});
+
+  @override
+  State<VenueMapCard> createState() => _VenueMapCardState();
+}
+
+class _VenueMapCardState extends State<VenueMapCard> {
+  final PageController _pages = PageController();
+  int _page = 0;
+
+  @override
+  void dispose() {
+    _pages.dispose();
+    super.dispose();
+  }
+
+  Widget _tab(AppThemeColors colors, int i, String label) {
+    final active = _page == i;
+    return GestureDetector(
+      onTap: () => _pages.animateToPage(
+        i,
+        duration: const Duration(milliseconds: 250),
+        curve: Curves.easeOut,
+      ),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+        decoration: BoxDecoration(
+          color: active ? colors.primaryRed : Colors.transparent,
+          borderRadius: BorderRadius.circular(999),
+          border: Border.all(color: active ? colors.primaryRed : colors.border),
+        ),
+        child: Text(
+          label,
+          style: GoogleFonts.dmSans(
+            fontSize: 12,
+            fontWeight: FontWeight.w700,
+            color: active ? Colors.white : colors.textSecondary,
+          ),
+        ),
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -85,33 +132,79 @@ class VenueMapCard extends StatelessWidget {
         border: Border.all(color: colors.borderSubtle),
         boxShadow: colors.cardShadow,
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(8, 8, 8, 0),
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(18),
-              child: Container(
-                decoration: BoxDecoration(
-                  color: colors.isDark
-                      ? const Color(0xFF141416)
-                      : const Color(0xFFE2E7EE),
-                  borderRadius: BorderRadius.circular(18),
-                  border: Border.all(
-                    color: colors.border,
-                    width: 1,
-                  ),
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          // Both slides are a map the width of the card at a fixed ratio with
+          // the address row under it.
+          final pageHeight =
+              (constraints.maxWidth - 16) * 0.72 + 120 + (_page == 1 ? 185 : 0);
+          return Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(12, 12, 12, 0),
+                child: Wrap(
+                  spacing: 8,
+                  runSpacing: 6,
+                  children: [
+                    _tab(colors, 0, 'Arcade Hub'),
+                    _tab(colors, 1, 'Mini Arcade Hub'),
+                  ],
                 ),
-                child: const _VenueMapCanvas(),
               ),
-            ),
-          ),
-          const Padding(
-            padding: EdgeInsets.fromLTRB(18, 12, 14, 16),
-            child: _VenueAddress(),
-          ),
-        ],
+              SizedBox(
+                height: pageHeight,
+                child: PageView(
+                  controller: _pages,
+                  // Swiping fought the map's own drag and pinch, so the slides
+                  // change from the tabs above and the map keeps every gesture.
+                  physics: const NeverScrollableScrollPhysics(),
+                  onPageChanged: (i) => setState(() => _page = i),
+                  children: [
+                    SingleChildScrollView(
+                      physics: const NeverScrollableScrollPhysics(),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Padding(
+                            padding: const EdgeInsets.fromLTRB(8, 8, 8, 0),
+                            child: ClipRRect(
+                              borderRadius: BorderRadius.circular(18),
+                              child: Container(
+                                decoration: BoxDecoration(
+                                  color: colors.isDark
+                                      ? const Color(0xFF141416)
+                                      : const Color(0xFFE2E7EE),
+                                  borderRadius: BorderRadius.circular(18),
+                                  border: Border.all(
+                                    color: colors.border,
+                                    width: 1,
+                                  ),
+                                ),
+                                child: const _VenueMapCanvas(),
+                              ),
+                            ),
+                          ),
+                          const Padding(
+                            padding: EdgeInsets.fromLTRB(18, 12, 14, 16),
+                            child: _VenueAddress(),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SingleChildScrollView(
+                      physics: NeverScrollableScrollPhysics(),
+                      child: MiniHubSlide(
+                        map: _VenueMapCanvas(data: _kMiniMap),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          );
+        },
       ),
     );
   }
@@ -221,11 +314,7 @@ class _MapChip extends StatelessWidget {
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Icon(
-                  icon,
-                  size: label == null ? 15 : 13,
-                  color: Colors.white,
-                ),
+                Icon(icon, size: label == null ? 15 : 13, color: Colors.white),
                 if (label != null) ...[
                   const SizedBox(width: 5),
                   Text(
@@ -300,7 +389,10 @@ class _VenueMapCanvas extends StatefulWidget {
   /// every name, the street names, and the controls that go with them.
   final bool detailed;
 
-  const _VenueMapCanvas({this.detailed = false});
+  /// What to draw; the Arcade Hub block unless told otherwise.
+  final _MapData data;
+
+  const _VenueMapCanvas({this.detailed = false, this.data = _kArcadeMap});
 
   @override
   State<_VenueMapCanvas> createState() => _VenueMapCanvasState();
@@ -335,15 +427,17 @@ class _VenueMapCanvasState extends State<_VenueMapCanvas>
     if (wide != _wide) setState(() => _wide = wide);
   }
 
-  ({int landmarks, int roads}) get _names =>
-      venueMapNames(detailed: widget.detailed, wide: _wide);
+  ({int landmarks, int roads}) get _names => (
+    landmarks: widget.data.landmarks.length,
+    roads: widget.data.roadLabels.length,
+  );
 
   /// A quarter turn at a time, so each tap brings a different side of the
   /// buildings — and the parking — toward the camera.
   static const double _quarter = math.pi / 2;
   late final AnimationController _spin = AnimationController(
     vsync: this,
-    duration: const Duration(milliseconds: 420),
+    duration: Duration.zero,
   );
   double _turnFrom = 0;
   double _turnTo = 0;
@@ -396,16 +490,9 @@ class _VenueMapCanvasState extends State<_VenueMapCanvas>
     super.didChangeDependencies();
     if (_started) return;
 
-    if (MediaQuery.maybeOf(context)?.disableAnimations ?? false) {
-      _started = true;
-      _rise.value = 1;
-      return;
-    }
-
-    _position?.removeListener(_maybeStart);
-    _position = Scrollable.maybeOf(context)?.position;
-    _position?.addListener(_maybeStart);
-    WidgetsBinding.instance.addPostFrameCallback((_) => _maybeStart());
+    // Drawn fully built from the start: no rise-in animation.
+    _started = true;
+    _rise.value = 1;
   }
 
   void _maybeStart() {
@@ -452,6 +539,7 @@ class _VenueMapCanvasState extends State<_VenueMapCanvas>
     _MapPalette palette,
   ) {
     final frame = _Frame.fit(
+      widget.data,
       constraints.maxWidth,
       turn: _turn,
       zoom: _frameZoom,
@@ -474,7 +562,8 @@ class _VenueMapCanvasState extends State<_VenueMapCanvas>
     final map = GestureDetector(
       behavior: HitTestBehavior.translucent,
       onTapUp: (details) {
-        if (frame.hitsVenue(details.localPosition)) {
+        if (widget.data.opensFloorPlan &&
+            frame.hitsVenue(details.localPosition)) {
           showVenueFloorPlan(context);
         }
       },
@@ -519,11 +608,19 @@ class _VenueMapCanvasState extends State<_VenueMapCanvas>
                         scale: 0.7 + 0.3 * pinIn,
                         alignment: Alignment.bottomCenter,
                         child: Semantics(
-                          button: true,
-                          label: 'Show the Arcade Hub floor plan',
+                          button: widget.data.opensFloorPlan,
+                          label: widget.data.opensFloorPlan
+                              ? 'Show the Arcade Hub floor plan'
+                              : widget.data.pinTitle,
                           child: GestureDetector(
-                            onTap: () => showVenueFloorPlan(context),
-                            child: _VenuePin(colors: colors),
+                            onTap: widget.data.opensFloorPlan
+                                ? () => showVenueFloorPlan(context)
+                                : null,
+                            child: _VenuePin(
+                              colors: colors,
+                              title: widget.data.pinTitle,
+                              subtitle: widget.data.pinSubtitle,
+                            ),
                           ),
                         ),
                       ),
@@ -590,8 +687,14 @@ class _VenueMapCanvasState extends State<_VenueMapCanvas>
 
 class _VenuePin extends StatelessWidget {
   final AppThemeColors colors;
+  final String title;
+  final String subtitle;
 
-  const _VenuePin({required this.colors});
+  const _VenuePin({
+    required this.colors,
+    required this.title,
+    required this.subtitle,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -619,7 +722,7 @@ class _VenuePin extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                'Arcade Hub',
+                title,
                 style: GoogleFonts.outfit(
                   fontSize: 12,
                   height: 1.1,
@@ -628,7 +731,7 @@ class _VenuePin extends StatelessWidget {
                 ),
               ),
               Text(
-                '4th floor',
+                subtitle,
                 style: GoogleFonts.dmSans(
                   fontSize: 10,
                   height: 1.2,
@@ -639,7 +742,11 @@ class _VenuePin extends StatelessWidget {
             ],
           ),
           const SizedBox(width: 2),
-          const Icon(Icons.chevron_right_rounded, size: 18, color: Color(0xFFA2A2AA)),
+          const Icon(
+            Icons.chevron_right_rounded,
+            size: 18,
+            color: Color(0xFFA2A2AA),
+          ),
         ],
       ),
     );
@@ -686,6 +793,71 @@ class _Label {
   const _Label(this.text, this.x, this.y, this.align, [this.z = 0]);
 }
 
+/// Everything one map is drawn from. The Arcade Hub block and the Mini Arcade
+/// Hub's park neighbourhood use the same drawing code with different data.
+class _MapData {
+  final double tileHalf;
+  final double gridRotationDeg;
+  final List<double> venueFootprint;
+  final double venueHeight;
+  final int venueLevels;
+  final int venueFloor;
+  final List<_Block> blocks;
+  final List<_Road> roads;
+  final List<_Label> roadLabels;
+  final List<_Ground> groundAreas;
+  final List<_Label> landmarks;
+
+  /// Park trees as flat x, y pairs, drawn over the ground.
+  final List<double> trees;
+
+  /// North is only known for the real-world Arcade Hub map.
+  final bool showCompass;
+
+  /// The pin that floats over the venue.
+  final String pinTitle;
+  final String pinSubtitle;
+
+  /// Whether tapping the venue opens the floor plan sheet.
+  final bool opensFloorPlan;
+
+  const _MapData({
+    required this.tileHalf,
+    required this.gridRotationDeg,
+    required this.venueFootprint,
+    required this.venueHeight,
+    required this.venueLevels,
+    required this.venueFloor,
+    required this.blocks,
+    required this.roads,
+    required this.roadLabels,
+    required this.groundAreas,
+    required this.landmarks,
+    this.trees = const [],
+    this.showCompass = true,
+    required this.pinTitle,
+    required this.pinSubtitle,
+    required this.opensFloorPlan,
+  });
+}
+
+const _MapData _kArcadeMap = _MapData(
+  tileHalf: _kTileHalf,
+  gridRotationDeg: _kGridRotationDeg,
+  venueFootprint: _kVenueFootprint,
+  venueHeight: _kVenueHeight,
+  venueLevels: _kVenueLevels,
+  venueFloor: _kVenueFloor,
+  blocks: _kBlocks,
+  roads: _kRoads,
+  roadLabels: _kRoadLabels,
+  groundAreas: _kGroundAreas,
+  landmarks: _kLandmarks,
+  pinTitle: 'Arcade Hub',
+  pinSubtitle: '4th floor',
+  opensFloorPlan: true,
+);
+
 /// Screen placement of the diorama for a given card width.
 ///
 /// World units are metres. The camera sits north-east of the block, looking
@@ -707,7 +879,16 @@ class _Frame {
   /// and the far sides of buildings come into view as it turns.
   final double turn;
 
-  const _Frame(this.scale, this.origin, this.width, this.height, this.turn);
+  final _MapData data;
+
+  const _Frame(
+    this.scale,
+    this.origin,
+    this.width,
+    this.height,
+    this.turn,
+    this.data,
+  );
 
   /// Plan coordinates turned on the stand.
   Offset spin(double x, double y) {
@@ -719,23 +900,28 @@ class _Frame {
   /// [zoom] draws the block larger than a fit to [width] would: the canvas
   /// grows with it and is seen through a window of [width], so the map comes
   /// closer without the labels drawn over it changing size.
-  factory _Frame.fit(double width, {double turn = 0, double zoom = 1}) {
+  factory _Frame.fit(
+    _MapData data,
+    double width, {
+    double turn = 0,
+    double zoom = 1,
+  }) {
     // The tile is square, so a turned tile reaches its own diagonal. Sizing
     // to that keeps the corners on screen at every angle instead of the
     // layout jumping as it turns.
-    const h = _kTileHalf * math.sqrt2;
-    final tallest = _kBlocks.fold<double>(
-      _kVenueHeight,
+    final h = data.tileHalf * math.sqrt2;
+    final tallest = data.blocks.fold<double>(
+      data.venueHeight,
       (m, b) => math.max(m, b.height),
     );
 
-    const minX = -2 * h * _k;
-    const maxX = 2 * h * _k;
+    final minX = -2 * h * _k;
+    final maxX = 2 * h * _k;
     final minY = math.min(
       -h * _k - tallest * _zScale,
-      _venueRoofScreenY() - _stem * _zScale - 16,
+      _venueRoofScreenY(data) - _stem * _zScale - 16,
     );
-    const maxY = h * _k + _slab * _zScale;
+    final maxY = h * _k + _slab * _zScale;
 
     const pad = 3.0;
     final s = width * zoom / (maxX - minX + 2 * pad);
@@ -746,12 +932,13 @@ class _Frame {
       width * zoom,
       height,
       turn,
+      data,
     );
   }
 
-  static double _venueRoofScreenY() {
-    final c = _centroid(_kVenueFootprint);
-    return (c.dx + c.dy) * _k * 0.5 - _kVenueHeight * _zScale;
+  static double _venueRoofScreenY(_MapData data) {
+    final c = _centroid(data.venueFootprint);
+    return (c.dx + c.dy) * _k * 0.5 - data.venueHeight * _zScale;
   }
 
   Offset project(double x, double y, [double z = 0]) {
@@ -765,19 +952,19 @@ class _Frame {
   /// Whether a tap lands on the venue building, walls or roof.
   bool hitsVenue(Offset point) {
     final outline = <Offset>[];
-    for (var i = 0; i + 1 < _kVenueFootprint.length; i += 2) {
-      final x = _kVenueFootprint[i], y = _kVenueFootprint[i + 1];
+    for (var i = 0; i + 1 < data.venueFootprint.length; i += 2) {
+      final x = data.venueFootprint[i], y = data.venueFootprint[i + 1];
       outline
         ..add(project(x, y))
-        ..add(project(x, y, _kVenueHeight));
+        ..add(project(x, y, data.venueHeight));
     }
     return (Path()..addPolygon(_hull(outline), true)).contains(point);
   }
 
   /// The middle of the venue's roof on screen.
   Offset venueRoof() {
-    final c = _centroid(_kVenueFootprint);
-    return project(c.dx, c.dy, _kVenueHeight);
+    final c = _centroid(data.venueFootprint);
+    return project(c.dx, c.dy, data.venueHeight);
   }
 
   /// The middle of the venue as it is drawn — walls and roof together, not the
@@ -786,9 +973,13 @@ class _Frame {
   Offset venueMiddle() {
     var minX = double.infinity, maxX = -double.infinity;
     var minY = double.infinity, maxY = -double.infinity;
-    for (var i = 0; i + 1 < _kVenueFootprint.length; i += 2) {
-      for (final z in const [0.0, _kVenueHeight]) {
-        final p = project(_kVenueFootprint[i], _kVenueFootprint[i + 1], z);
+    for (var i = 0; i + 1 < data.venueFootprint.length; i += 2) {
+      for (final z in [0.0, data.venueHeight]) {
+        final p = project(
+          data.venueFootprint[i],
+          data.venueFootprint[i + 1],
+          z,
+        );
         minX = math.min(minX, p.dx);
         maxX = math.max(maxX, p.dx);
         minY = math.min(minY, p.dy);
@@ -800,8 +991,8 @@ class _Frame {
 
   /// Where the label's bottom edge sits: above the roof, at the top of the stem.
   Offset venuePin(double t) {
-    final c = _centroid(_kVenueFootprint);
-    final h = _kVenueHeight * _riseAt(t, 0);
+    final c = _centroid(data.venueFootprint);
+    final h = data.venueHeight * _riseAt(t, 0);
     return project(c.dx, c.dy, h + _stem);
   }
 }
@@ -892,6 +1083,8 @@ class _MapPalette {
 // ── Painter ──────────────────────────────────────────────────────────────
 
 class _VenueMapPainter extends CustomPainter {
+  _MapData get data => frame.data;
+
   final _Frame frame;
   final _MapPalette palette;
   final double progress;
@@ -934,16 +1127,18 @@ class _VenueMapPainter extends CustomPainter {
     canvas.restore();
 
     _paintPrisms(canvas);
+    _paintTrees(canvas);
     _paintLabels(canvas);
     _paintPinStem(canvas);
-    _paintCompass(canvas, size);
-    _paintAttribution(canvas, size);
+    if (data.showCompass) _paintCompass(canvas, size);
+    // The hand-drawn park layout is not OpenStreetMap data.
+    if (data.showCompass) _paintAttribution(canvas, size);
   }
 
   // Tile -------------------------------------------------------------------
 
   Path _tilePath() {
-    const h = _kTileHalf;
+    final h = data.tileHalf;
     return Path()..addPolygon([
       frame.project(-h, -h),
       frame.project(h, -h),
@@ -953,7 +1148,7 @@ class _VenueMapPainter extends CustomPainter {
   }
 
   void _paintSlab(Canvas canvas) {
-    const h = _kTileHalf;
+    final h = data.tileHalf;
     const d = -_Frame._slab;
 
     // Soft contact shadow under the whole tile.
@@ -1005,12 +1200,30 @@ class _VenueMapPainter extends CustomPainter {
   /// The parking apron: asphalt with bays marked out, laid on the ground so
   /// the buildings either side stand over its edges.
   void _paintGroundAreas(Canvas canvas) {
-    for (final g in _kGroundAreas) {
+    for (final g in data.groundAreas) {
       final pts = [
         for (var i = 0; i < g.pts.length; i += 2)
           frame.project(g.pts[i], g.pts[i + 1]),
       ];
       final path = Path()..addPolygon(pts, true);
+
+      if (g.kind == 1 || g.kind == 2) {
+        // Park lawn, and the footpath across it.
+        final lawn = g.kind == 1;
+        canvas.drawPath(
+          path,
+          Paint()
+            ..color = lawn ? const Color(0xFF2F5E3B) : const Color(0xFF7C776C),
+        );
+        canvas.drawPath(
+          path,
+          Paint()
+            ..color = lawn ? const Color(0xFF45805A) : const Color(0xFF9A9486)
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 1.0 * frame.scale,
+        );
+        continue;
+      }
 
       canvas.drawPath(path, Paint()..color = palette.road);
       canvas.drawPath(
@@ -1040,12 +1253,44 @@ class _VenueMapPainter extends CustomPainter {
     }
   }
 
+  /// Trees standing in the park: a trunk and a two-lobed crown.
+  void _paintTrees(Canvas canvas) {
+    final t = data.trees;
+    for (var i = 0; i + 1 < t.length; i += 2) {
+      final foot = frame.project(t[i], t[i + 1]);
+      final s = frame.scale;
+      canvas.drawOval(
+        Rect.fromCenter(center: foot, width: 9 * s, height: 4.5 * s),
+        Paint()..color = palette.shadow,
+      );
+      canvas.drawLine(
+        foot,
+        frame.project(t[i], t[i + 1], 4),
+        Paint()
+          ..color = const Color(0xFF5A4332)
+          ..strokeWidth = 1.4 * s
+          ..strokeCap = StrokeCap.round,
+      );
+      final crown = frame.project(t[i], t[i + 1], 6.5);
+      canvas.drawCircle(
+        crown.translate(0, 1.2 * s),
+        4.6 * s,
+        Paint()..color = const Color(0xFF2A6B3F),
+      );
+      canvas.drawCircle(
+        crown.translate(-1.2 * s, -1.0 * s),
+        3.7 * s,
+        Paint()..color = const Color(0xFF3E8F55),
+      );
+    }
+  }
+
   void _paintRoads(Canvas canvas) {
     final kerb = Paint()..color = palette.kerb;
     final asphalt = Paint()..color = palette.road;
 
     for (final pass in const [true, false]) {
-      for (final r in _kRoads) {
+      for (final r in data.roads) {
         final w = r.width + (pass ? 1.8 : 0);
         _ribbon(canvas, r.pts, w, pass ? kerb : asphalt);
       }
@@ -1055,7 +1300,7 @@ class _VenueMapPainter extends CustomPainter {
       ..color = palette.laneDash
       ..strokeWidth = math.max(1, 0.35 * frame.scale)
       ..strokeCap = StrokeCap.round;
-    for (final r in _kRoads.where((r) => r.kind == 0)) {
+    for (final r in data.roads.where((r) => r.kind == 0)) {
       _dashes(canvas, r.pts, dash);
     }
   }
@@ -1119,7 +1364,7 @@ class _VenueMapPainter extends CustomPainter {
   }
 
   void _paintVenueGlow(Canvas canvas) {
-    final c = _centroid(_kVenueFootprint);
+    final c = _centroid(data.venueFootprint);
     final centre = frame.project(c.dx, c.dy);
     final r = 30 * frame.scale;
     final strength = _riseAt(progress, 0);
@@ -1145,7 +1390,7 @@ class _VenueMapPainter extends CustomPainter {
   void _paintShadows(Canvas canvas) {
     final paint = Paint()..color = palette.shadow;
     final cast = -_light * 0.6;
-    final venueCentre = _centroid(_kVenueFootprint);
+    final venueCentre = _centroid(data.venueFootprint);
 
     void shadowOf(List<double> pts, double height) {
       final ring = <Offset>[];
@@ -1167,25 +1412,25 @@ class _VenueMapPainter extends CustomPainter {
       );
     }
 
-    for (final b in _kBlocks) {
+    for (final b in data.blocks) {
       shadowOf(b.pts, b.height);
     }
-    shadowOf(_kVenueFootprint, _kVenueHeight);
+    shadowOf(data.venueFootprint, data.venueHeight);
   }
 
   // Buildings ----------------------------------------------------------------
 
   void _paintPrisms(Canvas canvas) {
-    final venueCentre = _centroid(_kVenueFootprint);
+    final venueCentre = _centroid(data.venueFootprint);
     final order =
         <({List<double> pts, double height, bool venue, double depth})>[
-          for (final b in _kBlocks)
+          for (final b in data.blocks)
             (pts: b.pts, height: b.height, venue: false, depth: _depth(b.pts)),
           (
-            pts: _kVenueFootprint,
-            height: _kVenueHeight,
+            pts: data.venueFootprint,
+            height: data.venueHeight,
             venue: true,
-            depth: _depth(_kVenueFootprint),
+            depth: _depth(data.venueFootprint),
           ),
         ]..sort((a, b) => a.depth.compareTo(b.depth));
 
@@ -1291,7 +1536,7 @@ class _VenueMapPainter extends CustomPainter {
   /// Hub's own floor lit up with window mullions, a parapet roof, and a
   /// rooftop plant box.
   void _paintVenue(Canvas canvas, double h, double rise) {
-    final pts = _kVenueFootprint;
+    final pts = data.venueFootprint;
     final walls = _visibleWalls(pts);
 
     for (final w in walls) {
@@ -1309,8 +1554,8 @@ class _VenueMapPainter extends CustomPainter {
       final line = Paint()
         ..color = palette.venueFloorLine
         ..strokeWidth = 1;
-      for (var level = 1; level < _kVenueLevels; level++) {
-        final z = _kVenueHeight / _kVenueLevels * level;
+      for (var level = 1; level < data.venueLevels; level++) {
+        final z = data.venueHeight / data.venueLevels * level;
         if (z >= h - 0.4) break;
         canvas.drawLine(
           frame.project(w.a.dx, w.a.dy, z),
@@ -1320,9 +1565,9 @@ class _VenueMapPainter extends CustomPainter {
       }
 
       // Arcade Hub's floor glows; it lights once the building has risen past it.
-      final levelH = _kVenueHeight / _kVenueLevels;
-      final z0 = levelH * _kVenueFloor + 0.55;
-      final z1 = levelH * (_kVenueFloor + 1) - 0.55;
+      final levelH = data.venueHeight / data.venueLevels;
+      final z0 = levelH * data.venueFloor + 0.55;
+      final z1 = levelH * (data.venueFloor + 1) - 0.55;
       if (h >= z1) {
         final e = w.b - w.a;
         final g0 = w.a + e * 0.05;
@@ -1402,8 +1647,8 @@ class _VenueMapPainter extends CustomPainter {
   void _paintPinStem(Canvas canvas) {
     final t = ((progress - 0.62) / 0.38).clamp(0.0, 1.0);
     if (t == 0) return;
-    final c = _centroid(_kVenueFootprint);
-    final h = _kVenueHeight * _riseAt(progress, 0);
+    final c = _centroid(data.venueFootprint);
+    final h = data.venueHeight * _riseAt(progress, 0);
     final base = frame.project(c.dx, c.dy, h);
     final tip = frame.project(c.dx, c.dy, h + _Frame._stem * t);
 
@@ -1439,7 +1684,7 @@ class _VenueMapPainter extends CustomPainter {
 
     // Street names are laid along their road, so each one reads as written
     // on the carriageway rather than on the buildings beside it.
-    for (final l in _kRoadLabels.take(roadNameCount)) {
+    for (final l in data.roadLabels.take(roadNameCount)) {
       final at = frame.project(l.x, l.y);
       final along = _roadDirectionAt(l.x, l.y);
       final ahead = frame.project(l.x + along.dx, l.y + along.dy);
@@ -1472,10 +1717,8 @@ class _VenueMapPainter extends CustomPainter {
     // Each name sits centred over its own dot, which is the one position that
     // survives the block turning: nothing has to decide which side it reads
     // on, and nothing ends up written across the building next door.
-    final landmarks = _kLandmarks.take(landmarkCount).toList();
-    final dots = [
-      for (final l in landmarks) frame.project(l.x, l.y, l.z),
-    ];
+    final landmarks = data.landmarks.take(landmarkCount).toList();
+    final dots = [for (final l in landmarks) frame.project(l.x, l.y, l.z)];
     for (var i = 0; i < landmarks.length; i++) {
       final l = landmarks[i];
       final p = dots[i];
@@ -1498,16 +1741,19 @@ class _VenueMapPainter extends CustomPainter {
           ...taken,
           // Other dots, but not this name's own.
           for (var j = 0; j < dots.length; j++)
-            if (j != i)
-              _corners(Rect.fromCircle(center: dots[j], radius: 3.5)),
+            if (j != i) _corners(Rect.fromCircle(center: dots[j], radius: 3.5)),
         ],
       );
       taken.add(_corners(placed.inflate(1)));
     }
   }
 
-  static List<Offset> _corners(Rect r) =>
-      [r.topLeft, r.topRight, r.bottomRight, r.bottomLeft];
+  static List<Offset> _corners(Rect r) => [
+    r.topLeft,
+    r.topRight,
+    r.bottomRight,
+    r.bottomLeft,
+  ];
 
   /// Roughly where the "Arcade Hub / 4th floor" card hangs: it is a widget
   /// laid over the painting, set up and to the left of the top of the stem.
@@ -1519,10 +1765,10 @@ class _VenueMapPainter extends CustomPainter {
   /// The Arcade Hub building as drawn on screen right now, walls and roof,
   /// so names can keep off it.
   List<Offset> _venueOutline() {
-    final h = _kVenueHeight * _riseAt(progress, 0);
+    final h = data.venueHeight * _riseAt(progress, 0);
     final pts = <Offset>[];
-    for (var i = 0; i + 1 < _kVenueFootprint.length; i += 2) {
-      final x = _kVenueFootprint[i], y = _kVenueFootprint[i + 1];
+    for (var i = 0; i + 1 < data.venueFootprint.length; i += 2) {
+      final x = data.venueFootprint[i], y = data.venueFootprint[i + 1];
       pts
         ..add(frame.project(x, y))
         ..add(frame.project(x, y, h));
@@ -1547,7 +1793,8 @@ class _VenueMapPainter extends CustomPainter {
       var sign = 0;
       for (var i = 0; i < hull.length; i++) {
         final a = hull[i], b = hull[(i + 1) % hull.length];
-        final cross = (b.dx - a.dx) * (p.dy - a.dy) - (b.dy - a.dy) * (p.dx - a.dx);
+        final cross =
+            (b.dx - a.dx) * (p.dy - a.dy) - (b.dy - a.dy) * (p.dx - a.dx);
         final s = cross > 0 ? 1 : (cross < 0 ? -1 : 0);
         if (s == 0) continue;
         if (sign == 0) {
@@ -1574,7 +1821,7 @@ class _VenueMapPainter extends CustomPainter {
     final p = Offset(x, y);
     var best = double.infinity;
     var dir = const Offset(0, 1);
-    for (final r in _kRoads) {
+    for (final r in data.roads) {
       for (var i = 0; i + 3 < r.pts.length; i += 2) {
         final a = Offset(r.pts[i], r.pts[i + 1]);
         final b = Offset(r.pts[i + 2], r.pts[i + 3]);
@@ -1704,7 +1951,7 @@ class _VenueMapPainter extends CustomPainter {
 
   /// True north, since the grid is rotated to square up the streets.
   void _paintCompass(Canvas canvas, Size size) {
-    final r = math.pi * _kGridRotationDeg / 180 - frame.turn;
+    final r = math.pi * data.gridRotationDeg / 180 - frame.turn;
     final north = Offset(-math.sin(r), math.cos(r)); // (0, 1) in grid space
     final screen = Offset(
       (north.dy - north.dx) * math.sqrt1_2,

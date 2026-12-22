@@ -17,6 +17,7 @@ import '../../core/repositories/service_repository.dart';
 import '../../features/catalogue/data/product_model.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../../core/utils/app_toast.dart';
+import '../../shared/widgets/app_network_image.dart';
 import '../../shared/widgets/empty_state.dart';
 import '../../shared/widgets/primary_button.dart';
 import 'widgets/slot_picker.dart';
@@ -41,6 +42,13 @@ class _ServiceBookingScreenState extends ConsumerState<ServiceBookingScreen> {
   TimeOfDay? _time;
   int _people = 2;
   final _noteController = TextEditingController();
+  final _phoneController = TextEditingController();
+  final _phone2Controller = TextEditingController();
+  bool _showSecondPhone = false;
+  bool _showNote = false;
+  bool _savedPhoneOnProfile = false;
+  String? _phoneError;
+  String? _phone2Error;
   ProductVariant? _selectedVariant;
   final Set<String> _selectedAddonIds = {};
 
@@ -55,6 +63,45 @@ class _ServiceBookingScreenState extends ConsumerState<ServiceBookingScreen> {
   }
 
   @override
+  void initState() {
+    super.initState();
+    // Open on a day that still has times, so the picker never starts on
+    // hours that have already gone: today, or tomorrow once today is over.
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    _day = openingSlots().any((t) => slotIsBookable(t, today, now: now))
+        ? today
+        : today.add(const Duration(days: 1));
+    // Start from the number on the customer's profile, if there is one.
+    ref
+        .read(currentUserProvider.future)
+        .then((me) {
+          if (!mounted || me == null) return;
+          final phone = me.phone?.trim() ?? '';
+          _savedPhoneOnProfile = phone.isNotEmpty;
+          if (phone.isNotEmpty && _phoneController.text.isEmpty) {
+            setState(() => _phoneController.text = phone);
+          }
+        })
+        .catchError((_) {});
+  }
+
+  /// A phone number someone could actually be called on: 7 to 15 digits,
+  /// with spaces, dashes, brackets and a leading + allowed.
+  static String? _phoneProblem(String raw, {required bool required}) {
+    final text = raw.trim();
+    if (text.isEmpty) return required ? 'Enter a phone number' : null;
+    if (!RegExp(r'^\+?[\d\s\-()]+$').hasMatch(text)) {
+      return 'Use digits only';
+    }
+    final digits = text.replaceAll(RegExp(r'\D'), '');
+    if (digits.length < 7 || digits.length > 15) {
+      return 'Enter a valid phone number';
+    }
+    return null;
+  }
+
+  @override
   void didChangeDependencies() {
     super.didChangeDependencies();
     _serviceId = GoRouterState.of(context).uri.queryParameters['serviceId'];
@@ -63,6 +110,8 @@ class _ServiceBookingScreenState extends ConsumerState<ServiceBookingScreen> {
   @override
   void dispose() {
     _noteController.dispose();
+    _phoneController.dispose();
+    _phone2Controller.dispose();
     super.dispose();
   }
 
@@ -94,7 +143,9 @@ class _ServiceBookingScreenState extends ConsumerState<ServiceBookingScreen> {
       loading: () => Scaffold(
         backgroundColor: colors.scaffold,
         appBar: _bar(context, 'Book'),
-        body: Center(child: CircularProgressIndicator(color: colors.primaryRed)),
+        body: Center(
+          child: CircularProgressIndicator(color: colors.primaryRed),
+        ),
       ),
       error: (_, _) => Scaffold(
         backgroundColor: colors.scaffold,
@@ -185,6 +236,28 @@ class _ServiceBookingScreenState extends ConsumerState<ServiceBookingScreen> {
       _selectedVariant = service.variants.first;
     }
     final currentTotal = _calculateTotal(service);
+    final availability = _day == null
+        ? null
+        : ref
+              .watch(
+                bookingAvailabilityProvider((
+                  day: _day!,
+                  productId: service.posProductId,
+                )),
+              )
+              .valueOrNull;
+
+    // Steps number themselves in the order they are laid out below, so a
+    // page without a package or extras still counts 1, 2, 3.
+    var stepNumber = 0;
+    _StepHeader head(String title, {String? hint, Widget? trailing}) =>
+        _StepHeader(
+          number: ++stepNumber,
+          title: title,
+          hint: hint,
+          trailing: trailing,
+          accent: accent,
+        );
 
     return Scaffold(
       backgroundColor: colors.scaffold,
@@ -192,71 +265,38 @@ class _ServiceBookingScreenState extends ConsumerState<ServiceBookingScreen> {
       body: ListView(
         padding: EdgeInsets.fromLTRB(context.gutter, 16, context.gutter, 28),
         children: [
-          // What is being booked, in the zone's own colour.
-          _SummaryCard(
+          // What is being booked, as a poster in the zone's own colour.
+          _Hero(
             service: service,
             zone: zone,
             accent: accent,
             price: currentTotal > 0 ? currentTotal : null,
             durationText: _selectedVariant?.label ?? service.durationText,
+            durationMinutes: availability?.durationMinutes,
+            imageUrl: service.imageUrl,
           ),
-          const SizedBox(height: 26),
-
-          _Label('Date'),
-          const SizedBox(height: 10),
-          BookingWeekCalendar(
-            selected: _day,
-            accent: accent,
-            onPick: (day) => setState(() {
-              _day = day;
-              // A time that has gone by on the newly chosen day has to go.
-              if (_time != null && !slotIsBookable(_time!, day)) _time = null;
-            }),
-          ),
-          const SizedBox(height: 24),
-
-          Row(
-            children: [
-              Expanded(child: _Label('Arriving at')),
-              // The hours are the rule, so say them rather than just
-              // leaving the other times out.
-              Text(
-                '${TimeOfDay(hour: AppConstants.bookingOpenHour, minute: 0).format(context)}'
-                ' - '
-                '${TimeOfDay(hour: AppConstants.bookingLastHour, minute: 0).format(context)}',
-                style: GoogleFonts.dmSans(
-                  fontSize: 11.5,
-                  fontWeight: FontWeight.w600,
-                  color: colors.textMuted,
-                ),
+          // The stand-in line a POS product gets when it has no description
+          // says nothing, so it is not repeated here.
+          if (service.description.trim().isNotEmpty &&
+              service.description != 'Bookable experience at Arcade Hub') ...[
+            const SizedBox(height: 12),
+            Text(
+              service.description,
+              maxLines: 3,
+              overflow: TextOverflow.ellipsis,
+              style: GoogleFonts.dmSans(
+                fontSize: 13.5,
+                height: 1.45,
+                color: colors.textSecondary,
               ),
-            ],
-          ),
-          const SizedBox(height: 10),
-          BookingTimeWheel(
-            day: _day,
-            selected: _time,
-            accent: accent,
-            onPick: (t) => setState(() => _time = t),
-          ),
+            ),
+          ],
           const SizedBox(height: 22),
-
-          Row(
-            children: [
-              Expanded(child: _Label('How many of you')),
-              _PeopleStepper(
-                value: _people,
-                accent: accent,
-                onChanged: (v) => setState(() => _people = v),
-              ),
-            ],
-          ),
-          const SizedBox(height: 24),
 
           // 1. Variant / Pass selection (if configured in POS or template)
           if (service.variants.isNotEmpty) ...[
-            _Label('Choose Pass / Package'),
-            const SizedBox(height: 10),
+            head('Choose your package'),
+            const SizedBox(height: 12),
             Column(
               children: [
                 for (int i = 0; i < service.variants.length; i++) ...[
@@ -273,13 +313,56 @@ class _ServiceBookingScreenState extends ConsumerState<ServiceBookingScreen> {
                 ],
               ],
             ),
-            const SizedBox(height: 24),
+            const SizedBox(height: 22),
           ],
+
+          head('Choose a date'),
+          const SizedBox(height: 12),
+          BookingDateStrip(
+            selected: _day,
+            accent: accent,
+            onPick: (day) => setState(() {
+              _day = day;
+              // A time that has gone by on the newly chosen day has to go.
+              if (_time != null && !slotIsBookable(_time!, day)) _time = null;
+            }),
+          ),
+          const SizedBox(height: 22),
+
+          head(
+            'Choose a time',
+            // The hours are the rule, so say them rather than just leaving
+            // the other times out.
+            hint:
+                '${TimeOfDay(hour: AppConstants.bookingOpenHour, minute: 0).format(context)}'
+                ' - '
+                '${TimeOfDay(hour: AppConstants.bookingLastHour, minute: 0).format(context)}',
+          ),
+          const SizedBox(height: 12),
+          BookingTimePicker(
+            day: _day,
+            selected: _time,
+            accent: accent,
+            availability: availability,
+            onPick: (t) => setState(() => _time = t),
+          ),
+          const SizedBox(height: 22),
+
+          head(
+            'Guests',
+            trailing: _PeopleStepper(
+              value: _people,
+              accent: accent,
+              compact: true,
+              onChanged: (v) => setState(() => _people = v),
+            ),
+          ),
+          const SizedBox(height: 22),
 
           // 2. Addons / Hardware & Extras (if configured in POS or template)
           if (service.addons.isNotEmpty) ...[
-            _Label('Hardware & Extras'),
-            const SizedBox(height: 10),
+            head('Add extras', hint: 'Optional'),
+            const SizedBox(height: 12),
             Container(
               decoration: BoxDecoration(
                 color: colors.card,
@@ -292,12 +375,16 @@ class _ServiceBookingScreenState extends ConsumerState<ServiceBookingScreen> {
                     if (i > 0) Divider(height: 1, color: colors.borderSubtle),
                     _AddonRow(
                       addon: service.addons[i],
-                      selected: _selectedAddonIds.contains(service.addons[i].id),
+                      selected: _selectedAddonIds.contains(
+                        service.addons[i].id,
+                      ),
                       accent: accent,
                       onToggle: () {
                         HapticFeedback.selectionClick();
                         setState(() {
-                          if (_selectedAddonIds.contains(service.addons[i].id)) {
+                          if (_selectedAddonIds.contains(
+                            service.addons[i].id,
+                          )) {
                             _selectedAddonIds.remove(service.addons[i].id);
                           } else {
                             _selectedAddonIds.add(service.addons[i].id);
@@ -309,80 +396,142 @@ class _ServiceBookingScreenState extends ConsumerState<ServiceBookingScreen> {
                 ],
               ),
             ),
-            const SizedBox(height: 24),
+            const SizedBox(height: 22),
           ],
 
-          _Label('Anything we should know?'),
-          const SizedBox(height: 10),
-          TextField(
-            controller: _noteController,
-            maxLines: 3,
-            minLines: 2,
-            style: GoogleFonts.dmSans(fontSize: 14, color: colors.textPrimary),
-            decoration: InputDecoration(
-              hintText: 'Birthday, a specific console, anything else',
-              hintStyle: GoogleFonts.dmSans(
-                fontSize: 13.5,
-                color: colors.textMuted,
-              ),
-              filled: true,
-              fillColor: colors.card,
-              contentPadding: const EdgeInsets.all(14),
-              border: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(14),
-                borderSide: BorderSide(color: colors.border),
-              ),
-              enabledBorder: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(14),
-                borderSide: BorderSide(color: colors.border),
-              ),
-              focusedBorder: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(14),
-                borderSide: BorderSide(color: accent, width: 1.4),
-              ),
-            ),
-          ),
-
-          if (service.rules != null) ...[
-            const SizedBox(height: 22),
-            Container(
-              padding: const EdgeInsets.all(14),
-              decoration: BoxDecoration(
-                color: accent.withValues(alpha: 0.07),
-                borderRadius: BorderRadius.circular(14),
-                border: Border.all(color: accent.withValues(alpha: 0.25)),
-              ),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Icon(Icons.info_outline_rounded, size: 17, color: accent),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Text(
-                      service.rules!,
+          head(
+            'Contact number',
+            trailing: _showSecondPhone
+                ? null
+                : TextButton.icon(
+                    style: TextButton.styleFrom(
+                      padding: const EdgeInsets.symmetric(horizontal: 8),
+                      minimumSize: const Size(0, 32),
+                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    ),
+                    onPressed: () => setState(() => _showSecondPhone = true),
+                    icon: Icon(Icons.add_rounded, size: 16, color: accent),
+                    label: Text(
+                      'Add another',
                       style: GoogleFonts.dmSans(
                         fontSize: 12.5,
-                        height: 1.4,
-                        color: colors.textSecondary,
+                        fontWeight: FontWeight.w700,
+                        color: accent,
                       ),
                     ),
                   ),
-                ],
-              ),
+          ),
+          const SizedBox(height: 12),
+          _PhoneField(
+            controller: _phoneController,
+            hint: 'e.g. 98XXXXXXXX',
+            error: _phoneError,
+            accent: accent,
+            onChanged: () {
+              if (_phoneError != null) setState(() => _phoneError = null);
+            },
+          ),
+          if (_showSecondPhone) ...[
+            const SizedBox(height: 12),
+            _PhoneField(
+              controller: _phone2Controller,
+              hint: 'Another number (optional)',
+              error: _phone2Error,
+              accent: accent,
+              onChanged: () {
+                if (_phone2Error != null) setState(() => _phone2Error = null);
+              },
+              onRemove: () => setState(() {
+                _showSecondPhone = false;
+                _phone2Controller.clear();
+                _phone2Error = null;
+              }),
             ),
           ],
+          const SizedBox(height: 22),
 
-          const SizedBox(height: 18),
+          if (!_showNote && _noteController.text.trim().isEmpty)
+            InkWell(
+              borderRadius: BorderRadius.circular(14),
+              onTap: () => setState(() => _showNote = true),
+              child: Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 13,
+                ),
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(color: colors.border),
+                ),
+                child: Row(
+                  children: [
+                    Icon(
+                      Icons.edit_note_rounded,
+                      size: 20,
+                      color: colors.textMuted,
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Text(
+                        'Add a note for the venue (optional)',
+                        style: GoogleFonts.dmSans(
+                          fontSize: 13.5,
+                          fontWeight: FontWeight.w600,
+                          color: colors.textSecondary,
+                        ),
+                      ),
+                    ),
+                    Icon(Icons.add_rounded, size: 18, color: accent),
+                  ],
+                ),
+              ),
+            )
+          else
+            TextField(
+              controller: _noteController,
+              maxLines: 3,
+              minLines: 2,
+              style: GoogleFonts.dmSans(
+                fontSize: 14,
+                color: colors.textPrimary,
+              ),
+              decoration: InputDecoration(
+                hintText: 'Birthday, a specific console, anything else',
+                hintStyle: GoogleFonts.dmSans(
+                  fontSize: 13.5,
+                  color: colors.textMuted,
+                ),
+                filled: true,
+                fillColor: colors.card,
+                contentPadding: const EdgeInsets.all(14),
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(14),
+                  borderSide: BorderSide(color: colors.border),
+                ),
+                enabledBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(14),
+                  borderSide: BorderSide(color: colors.border),
+                ),
+                focusedBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(14),
+                  borderSide: BorderSide(color: accent, width: 1.4),
+                ),
+              ),
+            ),
+
+          const SizedBox(height: 4),
           Text(
-            'Nothing is charged now. Availability is not checked automatically, '
-            'so message the venue if the time matters.',
+            [
+              if (service.rules != null) service.rules!,
+              'Nothing is charged now. The venue confirms your request.',
+            ].join(' '),
             style: GoogleFonts.dmSans(
               fontSize: 12,
               height: 1.4,
               color: colors.textMuted,
             ),
           ),
-          const SizedBox(height: 14),
+          const SizedBox(height: 10),
           _TermsRow(
             value: _agreed,
             accent: accent,
@@ -408,9 +557,22 @@ class _ServiceBookingScreenState extends ConsumerState<ServiceBookingScreen> {
       final what = _day == null
           ? 'Pick a date first.'
           : _time == null
-              ? 'Pick a time first.'
-              : 'Agree to the terms to continue.';
+          ? 'Pick a time first.'
+          : 'Agree to the terms to continue.';
       AppToast.showWarning(context, what);
+      return;
+    }
+
+    final phoneError = _phoneProblem(_phoneController.text, required: true);
+    final phone2Error = _showSecondPhone
+        ? _phoneProblem(_phone2Controller.text, required: false)
+        : null;
+    if (phoneError != null || phone2Error != null) {
+      setState(() {
+        _phoneError = phoneError;
+        _phone2Error = phone2Error;
+      });
+      AppToast.showWarning(context, 'Check your contact number.');
       return;
     }
 
@@ -432,7 +594,19 @@ class _ServiceBookingScreenState extends ConsumerState<ServiceBookingScreen> {
         .map((a) => a.name)
         .toList();
 
+    // The booking API has no phone field, so the contact goes at the front
+    // of the note where staff see it in the POS appointment.
+    final phone = _phoneController.text.trim();
+    final phone2 = _showSecondPhone ? _phone2Controller.text.trim() : '';
+    final me = await ref
+        .read(currentUserProvider.future)
+        .catchError((_) => null);
     final noteParts = <String>[];
+    if (me != null && me.name.trim().isNotEmpty) {
+      noteParts.add('Customer: ${me.name.trim()}');
+    }
+    noteParts.add('Phone: $phone');
+    if (phone2.isNotEmpty) noteParts.add('Alt phone: $phone2');
     if (variantLabel != null) {
       noteParts.add('Package: $variantLabel');
     }
@@ -451,6 +625,12 @@ class _ServiceBookingScreenState extends ConsumerState<ServiceBookingScreen> {
         : found.service.name;
 
     final request = BookingRequest.create(
+      productId: found.service.posProductId,
+      variantId: _selectedVariant?.id,
+      addonIds: [
+        for (final a in found.service.addons)
+          if (_selectedAddonIds.contains(a.id)) a.id,
+      ],
       serviceId: found.service.id,
       serviceName: serviceDisplayName,
       zoneId: found.zone?.id ?? '',
@@ -477,12 +657,23 @@ class _ServiceBookingScreenState extends ConsumerState<ServiceBookingScreen> {
     try {
       final created = await ref.read(bookingRepositoryProvider).submit(request);
       ref.invalidate(myBookingsProvider);
+      if (!_savedPhoneOnProfile) {
+        // First number they've given us: keep it on their profile.
+        _savedPhoneOnProfile = true;
+        ref
+            .read(authRepositoryProvider)
+            .updateProfile(phone: phone)
+            .then((_) => ref.invalidate(currentUserProvider))
+            .catchError((_) {});
+      }
       if (!mounted) return;
       setState(() => _loading = false);
       _showSuccess(found, created);
     } on BookingDeliveryException catch (e) {
       if (!mounted) return;
       setState(() => _loading = false);
+      // Someone else got that time: refresh what is free so it drops off.
+      if (e.slotTaken) ref.invalidate(bookingAvailabilityProvider);
       AppToast.showError(context, e.message);
     } catch (e) {
       if (!mounted) return;
@@ -641,11 +832,7 @@ class _ServiceBookingScreenState extends ConsumerState<ServiceBookingScreen> {
                   width: 1.5,
                 ),
               ),
-              child: Icon(
-                Icons.check_circle_rounded,
-                size: 30,
-                color: accent,
-              ),
+              child: Icon(Icons.check_circle_rounded, size: 30, color: accent),
             ),
             const SizedBox(height: 14),
             Text(
@@ -723,157 +910,272 @@ class _ServiceBookingScreenState extends ConsumerState<ServiceBookingScreen> {
 }
 
 /// Section heading above each field.
-class _Label extends StatelessWidget {
-  final String text;
-  const _Label(this.text);
-
-  @override
-  Widget build(BuildContext context) {
-    return Text(
-      text.toUpperCase(),
-      style: GoogleFonts.dmSans(
-        fontSize: 11,
-        fontWeight: FontWeight.w700,
-        letterSpacing: 1,
-        color: context.appColors.textMuted,
-      ),
-    );
-  }
-}
-
-/// What is being booked: zone, name, duration and price.
-class _SummaryCard extends StatelessWidget {
+/// The poster at the top: the photo when the venue has one, the zone's own
+/// colour and mark when it does not, with the name, how long and how much.
+class _Hero extends StatelessWidget {
   final ServiceModel service;
   final ArcadeExperience? zone;
   final Color accent;
   final double? price;
   final String? durationText;
 
-  const _SummaryCard({
+  /// How long one booking holds the room, from the venue's availability.
+  final int? durationMinutes;
+  final String? imageUrl;
+
+  const _Hero({
     required this.service,
     required this.zone,
     required this.accent,
     this.price,
     this.durationText,
+    this.durationMinutes,
+    this.imageUrl,
   });
+
+  /// "1 hr", "90 min": the length of a booking, said briefly.
+  static String _length(int minutes) => minutes % 60 == 0
+      ? '${minutes ~/ 60} hr'
+      : minutes > 60
+      ? '${minutes ~/ 60} hr ${minutes % 60} min'
+      : '$minutes min';
 
   @override
   Widget build(BuildContext context) {
     final colors = context.appColors;
     final effectivePrice = price ?? service.price;
-    final effectiveDuration = durationText ?? service.durationText;
+    final hasPhoto = imageUrl != null && imageUrl!.trim().isNotEmpty;
+    // On a photo the ink is always light, over a dark fade; on the plain
+    // colour it follows the theme.
+    final ink = hasPhoto ? Colors.white : colors.textPrimary;
+
+    // "Select Slot" is the stand-in for a product with no stated length, so
+    // the venue's own booking length is the better thing to say.
+    final stated = durationText == null || durationText == 'Select Slot'
+        ? null
+        : durationText;
+    final length =
+        stated ??
+        (durationMinutes != null && durationMinutes! > 0
+            ? _length(durationMinutes!)
+            : null);
+
+    Widget chip(IconData icon, String text) => Container(
+      padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
+      decoration: BoxDecoration(
+        color: Colors.black.withValues(alpha: hasPhoto ? 0.45 : 0.0),
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(
+          color: hasPhoto
+              ? Colors.white.withValues(alpha: 0.35)
+              : accent.withValues(alpha: 0.4),
+        ),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 14, color: hasPhoto ? Colors.white : accent),
+          const SizedBox(width: 6),
+          Flexible(
+            child: Text(
+              text,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: GoogleFonts.outfit(
+                fontSize: 13,
+                fontWeight: FontWeight.w800,
+                color: ink,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
 
     return Container(
       clipBehavior: Clip.hardEdge,
+      constraints: const BoxConstraints(minHeight: 150),
       decoration: BoxDecoration(
-        color: colors.card,
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: colors.border),
+        borderRadius: BorderRadius.circular(22),
+        border: Border.all(color: accent.withValues(alpha: 0.35)),
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [accent.withValues(alpha: 0.42), colors.card],
+        ),
         boxShadow: colors.cardShadow,
       ),
-      child: IntrinsicHeight(
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Container(width: 4, color: accent),
-            Expanded(
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    if (zone != null) ...[
-                      Row(
-                        children: [
-                          Icon(zone!.iconData, size: 14, color: accent),
-                          const SizedBox(width: 6),
-                          Flexible(
-                            child: Text(
-                              zone!.name.toUpperCase(),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: GoogleFonts.dmSans(
-                                fontSize: 10.5,
-                                fontWeight: FontWeight.w800,
-                                letterSpacing: 1,
-                                color: accent,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 7),
+      child: Stack(
+        children: [
+          if (hasPhoto)
+            Positioned.fill(
+              child: AppNetworkImage(
+                url: imageUrl,
+                fit: BoxFit.cover,
+                fallback: const SizedBox.shrink(),
+              ),
+            ),
+          if (hasPhoto)
+            Positioned.fill(
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: [
+                      Colors.black.withValues(alpha: 0.25),
+                      Colors.black.withValues(alpha: 0.78),
                     ],
-                    Text(
-                      service.name,
-                      style: GoogleFonts.outfit(
-                        fontSize: 21,
-                        height: 1.15,
-                        fontWeight: FontWeight.w900,
-                        letterSpacing: -0.5,
-                        color: colors.textPrimary,
+                  ),
+                ),
+              ),
+            )
+          else if (zone != null)
+            // No photo: the zone's icon, large and faint, like poster art.
+            Positioned(
+              right: -14,
+              top: -10,
+              child: Icon(
+                zone!.iconData,
+                size: 130,
+                color: accent.withValues(alpha: 0.16),
+              ),
+            ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (zone != null) ...[
+                  Row(
+                    children: [
+                      Icon(
+                        zone!.iconData,
+                        size: 15,
+                        color: hasPhoto ? Colors.white : accent,
                       ),
-                    ),
-                    const SizedBox(height: 8),
-                    Text(
-                      service.description,
-                      style: GoogleFonts.dmSans(
-                        fontSize: 13,
-                        height: 1.4,
-                        color: colors.textSecondary,
-                      ),
-                    ),
-                    const SizedBox(height: 12),
-                    Row(
-                      children: [
-                        if (effectiveDuration != null)
-                          Expanded(
-                            child: Row(
-                              children: [
-                                Icon(
-                                  Icons.schedule_rounded,
-                                  size: 14,
-                                  color: colors.textMuted,
-                                ),
-                                const SizedBox(width: 5),
-                                Flexible(
-                                  child: Text(
-                                    effectiveDuration,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: GoogleFonts.dmSans(
-                                      fontSize: 12.5,
-                                      fontWeight: FontWeight.w600,
-                                      color: colors.textMuted,
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          )
-                        else
-                          const Spacer(),
-                        const SizedBox(width: 10),
-                        Text(
-                          effectivePrice != null
-                              ? AppConstants.formatPrice(effectivePrice)
-                              : 'On request',
+                      const SizedBox(width: 6),
+                      Flexible(
+                        child: Text(
+                          zone!.name.toUpperCase(),
                           maxLines: 1,
-                          style: GoogleFonts.outfit(
-                            fontSize: effectivePrice != null ? 18 : 13,
-                            fontWeight: FontWeight.w900,
-                            color: colors.textPrimary,
+                          overflow: TextOverflow.ellipsis,
+                          style: GoogleFonts.dmSans(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w800,
+                            letterSpacing: 1.2,
+                            color: ink,
                           ),
                         ),
-                      ],
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 22),
+                ] else
+                  const SizedBox(height: 34),
+                Text(
+                  service.name,
+                  style: GoogleFonts.outfit(
+                    fontSize: 26,
+                    height: 1.08,
+                    fontWeight: FontWeight.w900,
+                    letterSpacing: -0.7,
+                    color: ink,
+                  ),
+                ),
+                const SizedBox(height: 12),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    if (length != null) chip(Icons.schedule_rounded, length),
+                    chip(
+                      Icons.sell_rounded,
+                      effectivePrice != null
+                          ? AppConstants.formatPrice(effectivePrice)
+                          : 'On request',
                     ),
                   ],
                 ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// A numbered heading for one step of the booking, with an optional note on
+/// the right.
+class _StepHeader extends StatelessWidget {
+  final int number;
+  final String title;
+  final String? hint;
+  final Widget? trailing;
+  final Color accent;
+
+  const _StepHeader({
+    required this.number,
+    required this.title,
+    required this.accent,
+    this.hint,
+    this.trailing,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.appColors;
+    final ink = accent.computeLuminance() > 0.45
+        ? const Color(0xFF0A0A0A)
+        : Colors.white;
+    return Row(
+      children: [
+        Container(
+          width: 26,
+          height: 26,
+          alignment: Alignment.center,
+          decoration: BoxDecoration(color: accent, shape: BoxShape.circle),
+          child: Text(
+            '$number',
+            style: GoogleFonts.outfit(
+              fontSize: 13.5,
+              fontWeight: FontWeight.w900,
+              color: ink,
+            ),
+          ),
+        ),
+        const SizedBox(width: 10),
+        Expanded(
+          flex: 3,
+          child: Text(
+            title,
+            style: GoogleFonts.outfit(
+              fontSize: 18,
+              fontWeight: FontWeight.w800,
+              letterSpacing: -0.3,
+              color: colors.textPrimary,
+            ),
+          ),
+        ),
+        if (hint != null)
+          Flexible(
+            flex: 2,
+            child: Text(
+              hint!,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              textAlign: TextAlign.end,
+              style: GoogleFonts.dmSans(
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
+                color: colors.textMuted,
               ),
             ),
-          ],
-        ),
-      ),
+          ),
+        if (trailing != null) trailing!,
+      ],
     );
   }
 }
@@ -882,11 +1184,13 @@ class _PeopleStepper extends StatelessWidget {
   final int value;
   final Color accent;
   final ValueChanged<int> onChanged;
+  final bool compact;
 
   const _PeopleStepper({
     required this.value,
     required this.accent,
     required this.onChanged,
+    this.compact = false,
   });
 
   @override
@@ -894,7 +1198,7 @@ class _PeopleStepper extends StatelessWidget {
     final colors = context.appColors;
 
     return Container(
-      height: 52,
+      height: compact ? 40 : 52,
       decoration: BoxDecoration(
         color: colors.card,
         borderRadius: BorderRadius.circular(14),
@@ -940,8 +1244,8 @@ class _PeopleStepper extends StatelessWidget {
               onTap();
             },
       child: SizedBox(
-        width: 40,
-        height: 52,
+        width: compact ? 36 : 40,
+        height: compact ? 40 : 52,
         child: Icon(
           icon,
           size: 18,
@@ -1016,6 +1320,73 @@ class _TermsRow extends StatelessWidget {
 }
 
 /// Sticky footer: a recap of the choices, then Confirm.
+/// The booking so far, laid out like the stub of a ticket.
+class _Ticket extends StatelessWidget {
+  final List<(String, String)> cells;
+  const _Ticket({required this.cells});
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.appColors;
+    return Container(
+      padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 6),
+      decoration: BoxDecoration(
+        color: colors.card,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: colors.border),
+      ),
+      child: IntrinsicHeight(
+        child: Row(
+          children: [
+            for (var i = 0; i < cells.length; i++) ...[
+              if (i > 0)
+                VerticalDivider(
+                  width: 1,
+                  thickness: 1,
+                  color: colors.borderSubtle,
+                ),
+              Expanded(
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 6),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        cells[i].$1,
+                        style: GoogleFonts.dmSans(
+                          fontSize: 9.5,
+                          fontWeight: FontWeight.w800,
+                          letterSpacing: 0.8,
+                          color: colors.textMuted,
+                        ),
+                      ),
+                      const SizedBox(height: 3),
+                      FittedBox(
+                        fit: BoxFit.scaleDown,
+                        alignment: Alignment.centerLeft,
+                        child: Text(
+                          cells[i].$2,
+                          maxLines: 1,
+                          style: GoogleFonts.outfit(
+                            fontSize: 14.5,
+                            fontWeight: FontWeight.w800,
+                            color: colors.textPrimary,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 class _BottomBar extends StatelessWidget {
   final ServiceModel service;
   final DateTime? day;
@@ -1041,12 +1412,6 @@ class _BottomBar extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = context.appColors;
     final effectivePrice = price ?? service.price;
-    final parts = [
-      if (day != null) DateFormat('EEE d MMM').format(day!),
-      if (time != null) time!.format(context),
-      '$people ${people == 1 ? 'person' : 'people'}',
-    ];
-
     return Container(
       padding: EdgeInsets.fromLTRB(
         20,
@@ -1061,29 +1426,16 @@ class _BottomBar extends StatelessWidget {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Row(
-            children: [
-              Expanded(
-                child: Text(
-                  parts.join(' · '),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: GoogleFonts.dmSans(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w700,
-                    color: colors.textSecondary,
-                  ),
-                ),
+          _Ticket(
+            cells: [
+              (
+                'DATE',
+                day == null ? '-' : DateFormat('EEE, d MMM').format(day!),
               ),
+              ('TIME', time == null ? '-' : time!.format(context)),
+              ('GUESTS', '$people ${people == 1 ? 'person' : 'people'}'),
               if (effectivePrice != null)
-                Text(
-                  AppConstants.formatPrice(effectivePrice),
-                  style: GoogleFonts.outfit(
-                    fontSize: 17,
-                    fontWeight: FontWeight.w900,
-                    color: colors.textPrimary,
-                  ),
-                ),
+                ('TOTAL', AppConstants.formatPrice(effectivePrice)),
             ],
           ),
           const SizedBox(height: 10),
@@ -1093,8 +1445,11 @@ class _BottomBar extends StatelessWidget {
             child: PrimaryButton(
               label: 'Request booking',
               loading: loading,
-              icon: const Icon(Icons.event_available_rounded,
-                  size: 17, color: Colors.white),
+              icon: const Icon(
+                Icons.event_available_rounded,
+                size: 17,
+                color: Colors.white,
+              ),
               onPressed: onPressed,
             ),
           ),
@@ -1138,7 +1493,9 @@ class _VariantCard extends StatelessWidget {
         child: Row(
           children: [
             Icon(
-              selected ? Icons.radio_button_checked_rounded : Icons.radio_button_off_rounded,
+              selected
+                  ? Icons.radio_button_checked_rounded
+                  : Icons.radio_button_off_rounded,
               size: 16,
               color: selected ? accent : colors.textMuted,
             ),
@@ -1159,7 +1516,9 @@ class _VariantCard extends StatelessWidget {
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
               decoration: BoxDecoration(
-                color: selected ? accent.withValues(alpha: 0.2) : colors.borderSubtle,
+                color: selected
+                    ? accent.withValues(alpha: 0.2)
+                    : colors.borderSubtle,
                 borderRadius: BorderRadius.circular(6),
               ),
               child: Text(
@@ -1202,7 +1561,9 @@ class _AddonRow extends StatelessWidget {
         child: Row(
           children: [
             Icon(
-              selected ? Icons.check_box_rounded : Icons.check_box_outline_blank_rounded,
+              selected
+                  ? Icons.check_box_rounded
+                  : Icons.check_box_outline_blank_rounded,
               size: 20,
               color: selected ? accent : colors.textMuted,
             ),
@@ -1227,6 +1588,68 @@ class _AddonRow extends StatelessWidget {
             ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+class _PhoneField extends StatelessWidget {
+  const _PhoneField({
+    required this.controller,
+    required this.hint,
+    required this.accent,
+    required this.onChanged,
+    this.error,
+    this.onRemove,
+  });
+
+  final TextEditingController controller;
+  final String hint;
+  final String? error;
+  final Color accent;
+  final VoidCallback onChanged;
+  final VoidCallback? onRemove;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.appColors;
+    OutlineInputBorder border(Color c, [double w = 1]) => OutlineInputBorder(
+      borderRadius: BorderRadius.circular(14),
+      borderSide: BorderSide(color: c, width: w),
+    );
+    return TextField(
+      controller: controller,
+      keyboardType: TextInputType.phone,
+      onChanged: (_) => onChanged(),
+      style: GoogleFonts.dmSans(fontSize: 14, color: colors.textPrimary),
+      decoration: InputDecoration(
+        hintText: hint,
+        hintStyle: GoogleFonts.dmSans(fontSize: 13.5, color: colors.textMuted),
+        errorText: error,
+        filled: true,
+        fillColor: colors.card,
+        prefixIcon: Icon(
+          Icons.phone_outlined,
+          size: 20,
+          color: colors.textMuted,
+        ),
+        suffixIcon: onRemove == null
+            ? null
+            : IconButton(
+                tooltip: 'Remove',
+                icon: Icon(
+                  Icons.close_rounded,
+                  size: 18,
+                  color: colors.textMuted,
+                ),
+                onPressed: onRemove,
+              ),
+        contentPadding: const EdgeInsets.all(14),
+        border: border(colors.border),
+        enabledBorder: border(colors.border),
+        focusedBorder: border(accent, 1.4),
+        errorBorder: border(Colors.redAccent),
+        focusedErrorBorder: border(Colors.redAccent, 1.4),
       ),
     );
   }

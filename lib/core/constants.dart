@@ -21,10 +21,12 @@ abstract final class AppConstants {
   /// one at 3:30.
   static const int bookingSlotMinutes = 5;
 
-  /// Whether bookable items are sorted into zones. Off while the POS allows
-  /// one category per product, which leaves nothing reliable to say which
-  /// zone an item belongs to. Not const so tests can cover both.
-  static bool groupBookingsByZone = false;
+  /// Whether bookable items are sorted into zones. On: a `Book-<Zone>`
+  /// category (for example "Book-Area51") makes an item bookable and names its
+  /// zone with a single category, which works while the POS allows only one
+  /// category per product. Items without one are placed by a guess from their
+  /// wording. Not const so tests can cover both.
+  static bool groupBookingsByZone = true;
 
   // TESTING ONLY: set a number here and booking requests go to it instead of
   // the venue. Must be null in anything that leaves the laptop.
@@ -89,8 +91,17 @@ abstract final class AppConstants {
   static const double pageHorizontalPadding = 20.0;
 
   /// Format a price value for display (e.g. "NPR 500").
-  static String formatPrice(double price) =>
-      '$currency ${price.toStringAsFixed(0)}';
+  static String formatPrice(double price) => '$currency ${amount(price)}';
+
+  /// A money amount without the currency: whole numbers plain, anything with
+  /// cents to the cent (`1100`, `608.15`), so a total never reads a few rupees
+  /// off the ticket's.
+  static String amount(double value) {
+    final cents = (value * 100).round();
+    return cents % 100 == 0
+        ? (cents ~/ 100).toString()
+        : (cents / 100).toStringAsFixed(2);
+  }
 
   /// Overwrite the mutable branding fields from API-loaded values.
   static void applyBranding({

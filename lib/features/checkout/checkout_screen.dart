@@ -1,4 +1,6 @@
 // lib/features/checkout/checkout_screen.dart
+import '../../core/repositories/table_repository.dart';
+import '../table/table_session_bar.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -9,6 +11,7 @@ import '../../core/brandkit/app_theme_colors.dart';
 import '../../core/constants.dart';
 import '../../features/cart/cart_provider.dart';
 import '../../features/cart/widgets/promo_code_box.dart';
+import '../../core/network/api_client.dart';
 import '../../core/repositories/order_repository.dart';
 import '../../core/utils/app_toast.dart';
 import '../../shared/widgets/primary_button.dart';
@@ -22,8 +25,6 @@ class CheckoutScreen extends ConsumerStatefulWidget {
 
 class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
   bool _loading = false;
-  bool _quoting = false;
-  TicketQuote? _quote;
   final _spotCtrl = TextEditingController();
   String _paymentMethod = 'Cash / Card at Table';
 
@@ -36,33 +37,12 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
   @override
   void initState() {
     super.initState();
-    Future.microtask(() async {
-      await ref.read(cartPromoProvider.notifier).refreshForCart();
-      await _refreshQuote();
-    });
-  }
-
-  Future<void> _refreshQuote() async {
-    final cart = ref.read(cartProvider);
-    if (cart.isEmpty) return;
-    final promo = ref.read(cartPromoProvider);
-    if (mounted) setState(() => _quoting = true);
-    final quote = await ref.read(orderRepositoryProvider).previewTicketQuote(
-          items: cart.values.map((e) => e.toApiItem()).toList(),
-          codes: promo.couponCodes,
-          code: promo.offerCode ??
-              (promo.couponCodes.isNotEmpty ? promo.couponCodes.last : null),
-          couponCode:
-              promo.couponCodes.isNotEmpty ? promo.couponCodes.first : null,
-          spot: _spotCtrl.text.isNotEmpty ? _spotCtrl.text : 'Counter Pickup',
-          paymentMethod: _paymentMethod,
-        );
-    if (mounted) {
-      setState(() {
-        _quote = quote;
-        _quoting = false;
-      });
-    }
+    // A scanned table fills the spot, which the customer can still change.
+    final table = ref.read(tableSessionProvider);
+    if (table != null) _spotCtrl.text = table.shortName;
+    Future.microtask(
+      () => ref.read(cartPromoProvider.notifier).refreshForCart(),
+    );
   }
 
   @override
@@ -77,29 +57,13 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
     final cart = ref.watch(cartProvider);
     final items = cart.values.toList();
     final promo = ref.watch(cartPromoProvider);
-    final activeDiscount = AppConstants.isDiscountActiveNow();
 
     final subtotal = ref.watch(cartSubtotalProvider);
-    final localDiscount = promo.totalDiscount > 0
-        ? promo.totalDiscount
-        : (activeDiscount
-            ? (subtotal * ((AppConstants.discountPercentage ?? 10) / 100))
-                .roundToDouble()
-            : 0.0);
-
-    final couponSaving =
-        (_quote?.couponSaving ?? 0) > 0 ? _quote!.couponSaving : promo.couponDiscount;
-    final offerSaving =
-        (_quote?.offerSaving ?? 0) > 0 ? _quote!.offerSaving : promo.offerDiscount;
-    final effectiveDiscount = (_quote != null && _quote!.totalSaving > 0)
-        ? _quote!.totalSaving
-        : localDiscount;
-    final tax = (_quote != null && _quote!.grandTotal > 0)
-        ? _quote!.taxAmount
-        : ref.watch(cartVatProvider);
-    final total = (_quote != null && _quote!.grandTotal > 0)
-        ? _quote!.grandTotal
-        : ref.watch(cartGrandTotalProvider);
+    final couponSaving = promo.couponDiscount;
+    final offerSaving = promo.offerDiscount;
+    final effectiveDiscount = ref.watch(cartDiscountProvider);
+    final tax = ref.watch(cartVatProvider);
+    final total = ref.watch(cartGrandTotalProvider);
 
     return Scaffold(
       backgroundColor: colors.scaffold,
@@ -143,6 +107,8 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
               child: ListView(
                 padding: EdgeInsets.symmetric(horizontal: context.gutter, vertical: 20),
                 children: [
+                  // Waiter / water / bill, when a table has been scanned
+                  const TableSessionBar(margin: EdgeInsets.only(bottom: 14)),
                   // Spot / Location Selection
                   Text(
                     'YOUR SPOT / TABLE',
@@ -246,7 +212,7 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
                   const SizedBox(height: 20),
 
                   // Promo / Coupon Code Box
-                  PromoCodeBox(onChanged: _refreshQuote),
+                  const PromoCodeBox(),
 
                   const SizedBox(height: 20),
 
@@ -308,7 +274,7 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
                                     ),
                                   ),
                                   Text(
-                                    'NPR ${item.totalPrice.toInt()}',
+                                    AppConstants.formatPrice(item.totalPrice),
                                     style: GoogleFonts.dmSans(
                                       fontSize: 13,
                                       fontWeight: FontWeight.bold,
@@ -321,17 +287,17 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
 
                         Divider(color: colors.border, height: 20),
 
-                        _ReceiptRow('Subtotal', 'NPR ${subtotal.toInt()}'),
+                        _ReceiptRow('Subtotal', AppConstants.formatPrice(subtotal)),
                         if (couponSaving > 0)
                           _ReceiptRow(
                             'Coupon Savings',
-                            '-NPR ${couponSaving.toStringAsFixed(0)}',
+                            '-${AppConstants.formatPrice(couponSaving)}',
                             color: AppColors.success,
                           ),
                         if (offerSaving > 0)
                           _ReceiptRow(
                             promo.offerName ?? 'Offer Savings',
-                            '-NPR ${offerSaving.toStringAsFixed(0)}',
+                            '-${AppConstants.formatPrice(offerSaving)}',
                             color: AppColors.success,
                           ),
                         if (couponSaving == 0 &&
@@ -339,28 +305,16 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
                             effectiveDiscount > 0)
                           _ReceiptRow(
                             'Discount',
-                            '-NPR ${effectiveDiscount.toStringAsFixed(0)}',
+                            '-${AppConstants.formatPrice(effectiveDiscount)}',
                             color: AppColors.success,
                           ),
-                        _ReceiptRow('Govt VAT (13%)', 'NPR ${tax.toStringAsFixed(0)}'),
-                        if (_quoting)
-                          Padding(
-                            padding: const EdgeInsets.only(top: 4),
-                            child: Text(
-                              'Updating quote...',
-                              style: GoogleFonts.dmSans(
-                                fontSize: 11,
-                                color: colors.textMuted,
-                              ),
-                            ),
-                          ),
-
+                        _ReceiptRow('VAT', AppConstants.formatPrice(tax)),
                         Divider(color: colors.border, height: 20),
                         Row(
                           mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
                             Text(
-                              'Total Payable',
+                              'Estimated Total',
                               style: GoogleFonts.outfit(
                                 fontSize: 16,
                                 fontWeight: FontWeight.bold,
@@ -368,7 +322,7 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
                               ),
                             ),
                             Text(
-                              'NPR ${total.toInt()}',
+                              AppConstants.formatPrice(total),
                               style: GoogleFonts.outfit(
                                 fontSize: 20,
                                 fontWeight: FontWeight.w800,
@@ -376,6 +330,15 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
                               ),
                             ),
                           ],
+                        ),
+                        const SizedBox(height: 6),
+                        Text(
+                          'Offers and tax are settled by the venue, so the '
+                          'final bill can differ a little.',
+                          style: GoogleFonts.dmSans(
+                            fontSize: 11.5,
+                            color: colors.textMuted,
+                          ),
                         ),
                       ],
                     ),
@@ -406,16 +369,10 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
 
                 await ref.read(orderRepositoryProvider).createTicket(
                       items: orderItemsPayload,
+                      subtotal: subtotal,
                       totalAmount: total,
-                      discountAmount: effectiveDiscount,
-                      codes: promo.couponCodes,
-                      code: promo.offerCode ??
-                          (promo.couponCodes.isNotEmpty
-                              ? promo.couponCodes.last
-                              : null),
-                      couponCode: promo.couponCodes.isNotEmpty
-                          ? promo.couponCodes.first
-                          : null,
+                      offerCode: promo.offerCode,
+                      couponCodes: promo.couponCodes,
                       spot: _spotCtrl.text.isNotEmpty
                           ? _spotCtrl.text
                           : 'Counter Pickup',
@@ -426,6 +383,16 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
                 ref.read(cartProvider.notifier).clear();
                 ref.read(cartPromoProvider.notifier).clear();
                 context.go('/order-success');
+              } on ApiException catch (e) {
+                if (!mounted) return;
+                // The server's own reason: a code that does not apply, a
+                // closed bill, an item no longer sold.
+                AppToast.showError(
+                  context,
+                  e.statusCode == null || e.statusCode! >= 500
+                      ? 'Unable to place order. Please try again.'
+                      : e.message,
+                );
               } catch (_) {
                 if (!mounted) return;
                 AppToast.showError(context, 'Unable to place order. Please check your connection.');

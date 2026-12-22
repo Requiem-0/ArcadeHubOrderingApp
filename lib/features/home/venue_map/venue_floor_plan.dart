@@ -304,11 +304,7 @@ class _FloorPlanSheetState extends State<_FloorPlanSheet>
   void didChangeDependencies() {
     super.didChangeDependencies();
     if (_build.status != AnimationStatus.dismissed) return;
-    if (MediaQuery.maybeOf(context)?.disableAnimations ?? false) {
-      _build.value = 1;
-    } else {
-      _build.forward();
-    }
+    _build.value = 1;
   }
 
   @override

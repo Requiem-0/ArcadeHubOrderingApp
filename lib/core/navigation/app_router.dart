@@ -1,4 +1,5 @@
 // lib/core/navigation/app_router.dart
+import '../../features/table/scan_table_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import '../../core/brandkit/app_colors.dart';
@@ -112,6 +113,7 @@ final appRouter = GoRouter(
     GoRoute(path: '/addresses', builder: (_, __) => const SavedAddressesScreen()),
     GoRoute(path: '/add-address', builder: (_, __) => const AddAddressScreen()),
     GoRoute(path: '/contact', builder: (_, __) => const ContactUsScreen()),
+    GoRoute(path: '/scan-table', builder: (_, __) => const ScanTableScreen()),
 
     // ── Experience & Services Routes ──────────────────────────────
     GoRoute(

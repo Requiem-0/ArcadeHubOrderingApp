@@ -40,11 +40,13 @@ class ExperienceDetailScreen extends ConsumerWidget {
     return Scaffold(
       backgroundColor: colors.scaffold,
       body: expAsync.when(
-        loading: () => Center(
-          child: CircularProgressIndicator(color: colors.primaryRed),
-        ),
+        loading: () =>
+            Center(child: CircularProgressIndicator(color: colors.primaryRed)),
         error: (err, _) => Center(
-          child: Text('Error: $err', style: TextStyle(color: colors.textPrimary)),
+          child: Text(
+            'Error: $err',
+            style: TextStyle(color: colors.textPrimary),
+          ),
         ),
         data: (experiences) {
           final exp = experiences.firstWhere(
@@ -53,7 +55,8 @@ class ExperienceDetailScreen extends ConsumerWidget {
           );
 
           final fgColor = colors.resolveZoneForeground(exp.color);
-          final heroPhoto = exp.imageUrl ??
+          final heroPhoto =
+              exp.imageUrl ??
               'https://images.unsplash.com/photo-1511512578047-dfb367046420?q=80&w=2071&auto=format&fit=crop';
 
           return CustomScrollView(
@@ -80,7 +83,9 @@ class ExperienceDetailScreen extends ConsumerWidget {
                           color: colors.isDark
                               ? Colors.black.withValues(alpha: 0.5)
                               : Colors.white.withValues(alpha: 0.90),
-                          borderRadius: BorderRadius.circular(AppTheme.radiusSM),
+                          borderRadius: BorderRadius.circular(
+                            AppTheme.radiusSM,
+                          ),
                           border: Border.all(
                             color: colors.isDark
                                 ? Colors.white.withValues(alpha: 0.15)
@@ -98,7 +103,9 @@ class ExperienceDetailScreen extends ConsumerWidget {
                         child: IconButton(
                           icon: Icon(
                             Icons.arrow_back_ios_new_rounded,
-                            color: colors.isDark ? Colors.white : const Color(0xFF0F172A),
+                            color: colors.isDark
+                                ? Colors.white
+                                : const Color(0xFF0F172A),
                             size: 18,
                           ),
                           onPressed: () {
@@ -122,7 +129,9 @@ class ExperienceDetailScreen extends ConsumerWidget {
                       AppNetworkImage(
                         url: heroPhoto,
                         fallback: Container(
-                          color: colors.isDark ? const Color(0xFF1E293B) : const Color(0xFFE2E8F0),
+                          color: colors.isDark
+                              ? const Color(0xFF1E293B)
+                              : const Color(0xFFE2E8F0),
                           child: Center(
                             child: Icon(exp.iconData, size: 64, color: fgColor),
                           ),
@@ -153,9 +162,7 @@ class ExperienceDetailScreen extends ConsumerWidget {
                         right: 0,
                         bottom: -1,
                         height: 4,
-                        child: Container(
-                          color: colors.scaffold,
-                        ),
+                        child: Container(color: colors.scaffold),
                       ),
 
                       // Floating Bottom Badge & Title Info
@@ -171,7 +178,9 @@ class ExperienceDetailScreen extends ConsumerWidget {
                               padding: const EdgeInsets.all(13),
                               decoration: BoxDecoration(
                                 color: colors.isDark
-                                    ? const Color(0xFF1E293B).withValues(alpha: 0.9)
+                                    ? const Color(
+                                        0xFF1E293B,
+                                      ).withValues(alpha: 0.9)
                                     : Colors.white,
                                 borderRadius: BorderRadius.circular(20),
                                 border: Border.all(
@@ -208,7 +217,9 @@ class ExperienceDetailScreen extends ConsumerWidget {
                                   // Solid Saturated Pill Badge
                                   Container(
                                     padding: const EdgeInsets.symmetric(
-                                        horizontal: 10, vertical: 4),
+                                      horizontal: 10,
+                                      vertical: 4,
+                                    ),
                                     decoration: BoxDecoration(
                                       color: fgColor,
                                       borderRadius: BorderRadius.circular(999),
@@ -260,7 +271,12 @@ class ExperienceDetailScreen extends ConsumerWidget {
 
               // ── 2. Content Body ─────────────────────────────────────
               SliverPadding(
-                padding: EdgeInsets.fromLTRB(context.gutter, 20, context.gutter, 40),
+                padding: EdgeInsets.fromLTRB(
+                  context.gutter,
+                  20,
+                  context.gutter,
+                  40,
+                ),
                 sliver: SliverList(
                   delegate: SliverChildListDelegate([
                     // Section: About
@@ -356,14 +372,17 @@ class ExperienceDetailScreen extends ConsumerWidget {
                                   decoration: BoxDecoration(
                                     color: colors.card,
                                     borderRadius: BorderRadius.circular(18),
-                                    border: Border.all(color: colors.borderSubtle),
+                                    border: Border.all(
+                                      color: colors.borderSubtle,
+                                    ),
                                     boxShadow: colors.cardShadow,
                                   ),
                                   child: Text(
                                     'No specific bookable stations listed right now. Walk-in seating is available!',
                                     style: GoogleFonts.dmSans(
-                                        color: colors.textMuted,
-                                        fontSize: 13.5),
+                                      color: colors.textMuted,
+                                      fontSize: 13.5,
+                                    ),
                                   ),
                                 );
                               }
@@ -372,7 +391,12 @@ class ExperienceDetailScreen extends ConsumerWidget {
                                 children: services.map((srv) {
                                   return Container(
                                     margin: const EdgeInsets.only(bottom: 12),
-                                    padding: const EdgeInsets.fromLTRB(16, 14, 14, 14),
+                                    padding: const EdgeInsets.fromLTRB(
+                                      16,
+                                      14,
+                                      14,
+                                      14,
+                                    ),
                                     decoration: BoxDecoration(
                                       color: colors.card,
                                       borderRadius: BorderRadius.circular(18),
@@ -383,8 +407,39 @@ class ExperienceDetailScreen extends ConsumerWidget {
                                       boxShadow: colors.cardShadow,
                                     ),
                                     child: Row(
-                                      crossAxisAlignment: CrossAxisAlignment.center,
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.center,
                                       children: [
+                                        // The service's own photo, when the POS has one.
+                                        if (srv.imageUrl != null &&
+                                            srv.imageUrl!.isNotEmpty) ...[
+                                          ClipRRect(
+                                            borderRadius: BorderRadius.circular(
+                                              12,
+                                            ),
+                                            child: SizedBox(
+                                              width: 64,
+                                              height: 64,
+                                              child: AppNetworkImage(
+                                                url: srv.imageUrl,
+                                                fit: BoxFit.cover,
+                                                // A photo that will not load leaves the
+                                                // zone's own mark, not a blank square.
+                                                fallback: ColoredBox(
+                                                  color: fgColor.withValues(
+                                                    alpha: 0.12,
+                                                  ),
+                                                  child: Icon(
+                                                    exp.iconData,
+                                                    color: fgColor,
+                                                    size: 26,
+                                                  ),
+                                                ),
+                                              ),
+                                            ),
+                                          ),
+                                          const SizedBox(width: 12),
+                                        ],
                                         Expanded(
                                           child: Column(
                                             crossAxisAlignment:
@@ -397,17 +452,20 @@ class ExperienceDetailScreen extends ConsumerWidget {
                                                       srv.name,
                                                       style: GoogleFonts.outfit(
                                                         fontSize: 16,
-                                                        fontWeight: FontWeight.bold,
-                                                        color: colors.textPrimary,
+                                                        fontWeight:
+                                                            FontWeight.bold,
+                                                        color:
+                                                            colors.textPrimary,
                                                       ),
                                                     ),
                                                   ),
                                                   if (srv.price != null) ...[
                                                     Text(
-                                                      'Rs ${srv.price?.toInt()}',
+                                                      'Rs ${AppConstants.amount(srv.price ?? 0)}',
                                                       style: GoogleFonts.outfit(
                                                         fontSize: 15.5,
-                                                        fontWeight: FontWeight.w700,
+                                                        fontWeight:
+                                                            FontWeight.w700,
                                                         color: fgColor,
                                                       ),
                                                     ),
@@ -439,14 +497,16 @@ class ExperienceDetailScreen extends ConsumerWidget {
                                                       child: Text(
                                                         srv.durationText!,
                                                         maxLines: 1,
-                                                        overflow:
-                                                            TextOverflow.ellipsis,
-                                                        style: GoogleFonts.dmSans(
-                                                          fontSize: 11.5,
-                                                          fontWeight:
-                                                              FontWeight.bold,
-                                                          color: fgColor,
-                                                        ),
+                                                        overflow: TextOverflow
+                                                            .ellipsis,
+                                                        style:
+                                                            GoogleFonts.dmSans(
+                                                              fontSize: 11.5,
+                                                              fontWeight:
+                                                                  FontWeight
+                                                                      .bold,
+                                                              color: fgColor,
+                                                            ),
                                                       ),
                                                     ),
                                                   ],
@@ -460,14 +520,18 @@ class ExperienceDetailScreen extends ConsumerWidget {
                                           ElevatedButton(
                                             onPressed: () {
                                               context.push(
-                                                  '/service-booking?serviceId=${srv.id}');
+                                                '/service-booking?serviceId=${srv.id}',
+                                              );
                                             },
                                             style: ElevatedButton.styleFrom(
                                               backgroundColor: fgColor,
                                               foregroundColor: _inkOn(fgColor),
                                               elevation: 0,
-                                              padding: const EdgeInsets.symmetric(
-                                                  horizontal: 18, vertical: 8),
+                                              padding:
+                                                  const EdgeInsets.symmetric(
+                                                    horizontal: 18,
+                                                    vertical: 8,
+                                                  ),
                                               shape: RoundedRectangleBorder(
                                                 borderRadius:
                                                     BorderRadius.circular(20),
@@ -510,10 +574,7 @@ class _SpecChip extends StatelessWidget {
   final String label;
   final Color fgColor;
 
-  const _SpecChip({
-    required this.label,
-    required this.fgColor,
-  });
+  const _SpecChip({required this.label, required this.fgColor});
 
   @override
   Widget build(BuildContext context) {
@@ -533,10 +594,7 @@ class _SpecChip extends StatelessWidget {
           Container(
             width: 7,
             height: 7,
-            decoration: BoxDecoration(
-              color: fgColor,
-              shape: BoxShape.circle,
-            ),
+            decoration: BoxDecoration(color: fgColor, shape: BoxShape.circle),
           ),
           const SizedBox(width: 8),
           Flexible(
@@ -583,7 +641,10 @@ class _ZoneProductsList extends ConsumerWidget {
             GestureDetector(
               onTap: () => context.go('/food-menu'),
               child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 5,
+                ),
                 decoration: BoxDecoration(
                   color: fgColor.withValues(alpha: 0.12),
                   borderRadius: BorderRadius.circular(20),
@@ -599,8 +660,11 @@ class _ZoneProductsList extends ConsumerWidget {
                       ),
                     ),
                     const SizedBox(width: 4),
-                    Icon(Icons.arrow_forward_ios_rounded,
-                        size: 10, color: fgColor),
+                    Icon(
+                      Icons.arrow_forward_ios_rounded,
+                      size: 10,
+                      color: fgColor,
+                    ),
                   ],
                 ),
               ),
@@ -609,9 +673,8 @@ class _ZoneProductsList extends ConsumerWidget {
         ),
         const SizedBox(height: 14),
         productsAsync.when(
-          loading: () => Center(
-            child: CircularProgressIndicator(color: fgColor),
-          ),
+          loading: () =>
+              Center(child: CircularProgressIndicator(color: fgColor)),
           error: (_, _) => Row(
             children: [
               Expanded(
@@ -655,13 +718,18 @@ class _ZoneProductsList extends ConsumerWidget {
                         backgroundColor: fgColor,
                         foregroundColor: _inkOn(fgColor),
                         elevation: 0,
-                        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 20,
+                          vertical: 10,
+                        ),
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(14),
                         ),
                       ),
-                      child: const Text('Open Menu',
-                          style: TextStyle(fontWeight: FontWeight.bold)),
+                      child: const Text(
+                        'Open Menu',
+                        style: TextStyle(fontWeight: FontWeight.bold),
+                      ),
                     ),
                   ],
                 ),
@@ -682,10 +750,7 @@ class _ZoneProductsList extends ConsumerWidget {
                     decoration: BoxDecoration(
                       color: colors.card,
                       borderRadius: BorderRadius.circular(18),
-                      border: Border.all(
-                        color: colors.borderSubtle,
-                        width: 1,
-                      ),
+                      border: Border.all(color: colors.borderSubtle, width: 1),
                       boxShadow: colors.cardShadow,
                     ),
                     child: Row(
@@ -703,8 +768,10 @@ class _ZoneProductsList extends ConsumerWidget {
                           clipBehavior: Clip.antiAlias,
                           child: AppNetworkImage(
                             url: product.imageUrl,
-                            fallback: Text(product.emoji,
-                                style: const TextStyle(fontSize: 28)),
+                            fallback: Text(
+                              product.emoji,
+                              style: const TextStyle(fontSize: 28),
+                            ),
                           ),
                         ),
                         const SizedBox(width: 14),
@@ -747,13 +814,18 @@ class _ZoneProductsList extends ConsumerWidget {
                                   overflow: TextOverflow.ellipsis,
                                 ),
                               ],
-                              if (product.hasDiscount && product.discountTag != null) ...[
+                              if (product.hasDiscount &&
+                                  product.discountTag != null) ...[
                                 const SizedBox(height: 4),
                                 Container(
                                   padding: const EdgeInsets.symmetric(
-                                      horizontal: 6, vertical: 2),
+                                    horizontal: 6,
+                                    vertical: 2,
+                                  ),
                                   decoration: BoxDecoration(
-                                    color: colors.primaryRed.withValues(alpha: 0.12),
+                                    color: colors.primaryRed.withValues(
+                                      alpha: 0.12,
+                                    ),
                                     borderRadius: BorderRadius.circular(6),
                                   ),
                                   child: Text(
@@ -806,7 +878,6 @@ class _ZoneProductsList extends ConsumerWidget {
     );
   }
 }
-
 
 /// The menu under a zone's own content, as short swipeable strips so it never
 /// buries what the zone is about. The bar and restro pages already list their
@@ -1012,12 +1083,17 @@ class _StripCard extends ConsumerWidget {
                                 HapticFeedback.lightImpact();
                                 ref.read(cartProvider.notifier).add(p.id, p);
                                 AppToast.showSuccess(
-                                    context, 'Added "${p.name}" to cart');
+                                  context,
+                                  'Added "${p.name}" to cart',
+                                );
                               },
                               child: const Padding(
                                 padding: EdgeInsets.all(5),
-                                child: Icon(Icons.add,
-                                    size: 16, color: Colors.white),
+                                child: Icon(
+                                  Icons.add,
+                                  size: 16,
+                                  color: Colors.white,
+                                ),
                               ),
                             ),
                           ),

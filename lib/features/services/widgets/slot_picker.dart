@@ -6,6 +6,8 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:intl/intl.dart';
 import '../../../core/brandkit/app_theme_colors.dart';
 import '../../../core/constants.dart';
+import '../../../core/models/booking_availability.dart';
+import '../../../core/utils/app_toast.dart';
 
 /// How far ahead the calendar will page. Bookings further out than this
 /// are a phone call.
@@ -16,15 +18,15 @@ bool _sameDay(DateTime a, DateTime b) =>
 
 DateTime _dayOnly(DateTime d) => DateTime(d.year, d.month, d.day);
 
-/// A week at a time, the way a calendar reads: seven columns across the full
-/// width, paged with the arrows. Days already gone are not selectable.
-class BookingWeekCalendar extends StatefulWidget {
+/// A strip of date cards that scrolls sideways, today first, the way a film
+/// or show picker lays out its days. Days already gone are not on it.
+class BookingDateStrip extends StatefulWidget {
   final DateTime? selected;
   final Color accent;
   final int weeksAhead;
   final ValueChanged<DateTime> onPick;
 
-  const BookingWeekCalendar({
+  const BookingDateStrip({
     super.key,
     required this.selected,
     required this.accent,
@@ -33,155 +35,103 @@ class BookingWeekCalendar extends StatefulWidget {
   });
 
   @override
-  State<BookingWeekCalendar> createState() => _BookingWeekCalendarState();
+  State<BookingDateStrip> createState() => _BookingDateStripState();
 }
 
-class _BookingWeekCalendarState extends State<BookingWeekCalendar> {
-  // Weeks run Sunday to Saturday.
-  static DateTime _weekOf(DateTime day) =>
-      _dayOnly(day).subtract(Duration(days: day.weekday % 7));
+class _BookingDateStripState extends State<BookingDateStrip> {
+  static const double _cardWidth = 62;
+  static const double _gap = 10;
 
-  late DateTime _week;
+  final _controller = ScrollController();
+
+  DateTime get _today => _dayOnly(DateTime.now());
+  int get _count => widget.weeksAhead * 7 + 1;
 
   @override
   void initState() {
     super.initState();
-    _week = _weekOf(widget.selected ?? DateTime.now());
+    WidgetsBinding.instance.addPostFrameCallback((_) => _reveal());
   }
 
   @override
-  Widget build(BuildContext context) {
-    final colors = context.appColors;
-    final today = _dayOnly(DateTime.now());
-    final thisWeek = _weekOf(today);
-    final lastWeek = thisWeek.add(Duration(days: 7 * widget.weeksAhead));
-    final days = [for (var i = 0; i < 7; i++) _week.add(Duration(days: i))];
-    final canGoBack = _week.isAfter(thisWeek);
-    final canGoOn = _week.isBefore(lastWeek);
-
-    return Container(
-      padding: const EdgeInsets.fromLTRB(8, 10, 8, 12),
-      decoration: BoxDecoration(
-        color: colors.card,
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: colors.border),
-      ),
-      child: Column(
-        children: [
-          // Month, plus the two arrows that page the week.
-          Row(
-            children: [
-              _Arrow(
-                icon: Icons.chevron_left_rounded,
-                enabled: canGoBack,
-                onTap: () => _shift(-7),
-              ),
-              Expanded(
-                child: Text(
-                  _monthLabel(days.first, days.last),
-                  textAlign: TextAlign.center,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: GoogleFonts.outfit(
-                    fontSize: 14.5,
-                    fontWeight: FontWeight.w800,
-                    color: colors.textPrimary,
-                  ),
-                ),
-              ),
-              _Arrow(
-                icon: Icons.chevron_right_rounded,
-                enabled: canGoOn,
-                onTap: () => _shift(7),
-              ),
-            ],
-          ),
-          const SizedBox(height: 8),
-          Row(
-            children: [
-              for (final day in days)
-                Expanded(
-                  child: _DayCell(
-                    day: day,
-                    selected:
-                        widget.selected != null && _sameDay(widget.selected!, day),
-                    isToday: _sameDay(day, today),
-                    past: day.isBefore(today),
-                    accent: widget.accent,
-                    onTap: () {
-                      HapticFeedback.selectionClick();
-                      widget.onPick(day);
-                    },
-                  ),
-                ),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-
-  void _shift(int days) {
-    HapticFeedback.selectionClick();
-    setState(() => _week = _week.add(Duration(days: days)));
-  }
-
-  /// "October" on its own, or "Oct - Nov" for a week that straddles two.
-  String _monthLabel(DateTime first, DateTime last) {
-    final year = DateFormat('y').format(first);
-    if (first.month == last.month) {
-      return '${DateFormat('MMMM').format(first)} $year';
+  void didUpdateWidget(BookingDateStrip old) {
+    super.didUpdateWidget(old);
+    final was = old.selected, now = widget.selected;
+    if (now != null && (was == null || !_sameDay(was, now))) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _reveal());
     }
-    return '${DateFormat('MMM').format(first)} - '
-        '${DateFormat('MMM').format(last)} $year';
   }
-}
 
-/// One of the two week arrows.
-class _Arrow extends StatelessWidget {
-  final IconData icon;
-  final bool enabled;
-  final VoidCallback onTap;
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
 
-  const _Arrow({
-    required this.icon,
-    required this.enabled,
-    required this.onTap,
-  });
+  /// Brings the chosen card into view, without moving when it already is.
+  void _reveal() {
+    final chosen = widget.selected;
+    if (chosen == null || !mounted || !_controller.hasClients) return;
+    final index = _dayOnly(chosen).difference(_today).inDays;
+    if (index < 0 || index >= _count) return;
+    final left = index * (_cardWidth + _gap);
+    final pos = _controller.position;
+    final visibleFrom = pos.pixels;
+    final visibleTo = pos.pixels + pos.viewportDimension;
+    if (left >= visibleFrom && left + _cardWidth <= visibleTo) return;
+    _controller.animateTo(
+      (left - 16).clamp(0.0, pos.maxScrollExtent),
+      duration: const Duration(milliseconds: 250),
+      curve: Curves.easeOut,
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
-    final colors = context.appColors;
-    return InkWell(
-      borderRadius: BorderRadius.circular(10),
-      onTap: enabled ? onTap : null,
-      child: SizedBox(
-        width: 34,
-        height: 30,
-        child: Icon(
-          icon,
-          size: 22,
-          color: enabled ? colors.textPrimary : colors.borderSubtle,
-        ),
+    final today = _today;
+    return SizedBox(
+      key: const Key('booking-date-strip'),
+      height: 96,
+      child: ListView.separated(
+        controller: _controller,
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.symmetric(vertical: 6),
+        itemCount: _count,
+        separatorBuilder: (_, _) => const SizedBox(width: _gap),
+        itemBuilder: (context, i) {
+          final day = today.add(Duration(days: i));
+          return _DateCard(
+            day: day,
+            width: _cardWidth,
+            isToday: i == 0,
+            selected:
+                widget.selected != null && _sameDay(widget.selected!, day),
+            accent: widget.accent,
+            onTap: () {
+              HapticFeedback.selectionClick();
+              widget.onPick(day);
+            },
+          );
+        },
       ),
     );
   }
 }
 
-/// Weekday letter over the date. Filled when chosen, ringed when it is today.
-class _DayCell extends StatelessWidget {
+/// Weekday over a big date over the month. Filled when chosen.
+class _DateCard extends StatelessWidget {
   final DateTime day;
-  final bool selected;
+  final double width;
   final bool isToday;
-  final bool past;
+  final bool selected;
   final Color accent;
   final VoidCallback onTap;
 
-  const _DayCell({
+  const _DateCard({
     required this.day,
-    required this.selected,
+    required this.width,
     required this.isToday,
-    required this.past,
+    required this.selected,
     required this.accent,
     required this.onTap,
   });
@@ -189,55 +139,78 @@ class _DayCell extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.appColors;
-    // The filled cell carries the zone colour, so ink follows the fill.
     final ink = accent.computeLuminance() > 0.45
         ? const Color(0xFF0A0A0A)
         : Colors.white;
+    final main = selected ? ink : colors.textPrimary;
+    final soft = selected ? ink.withValues(alpha: 0.75) : colors.textMuted;
 
-    return Column(
-      children: [
-        Text(
-          DateFormat('E').format(day).substring(0, 1),
-          style: GoogleFonts.dmSans(
-            fontSize: 10.5,
-            fontWeight: FontWeight.w700,
-            letterSpacing: 0.4,
-            color: colors.textMuted,
-          ),
-        ),
-        const SizedBox(height: 5),
-        InkResponse(
-          onTap: past ? null : onTap,
-          radius: 24,
-          containedInkWell: true,
-          customBorder: const CircleBorder(),
-          child: AnimatedContainer(
-            duration: const Duration(milliseconds: 150),
-            width: 34,
-            height: 34,
-            alignment: Alignment.center,
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              color: selected ? accent : Colors.transparent,
-              border: isToday && !selected
-                  ? Border.all(color: accent, width: 1.4)
-                  : null,
+    return Semantics(
+      button: true,
+      selected: selected,
+      label: DateFormat('EEEE d MMMM').format(day),
+      child: GestureDetector(
+        onTap: onTap,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 160),
+          width: width,
+          decoration: BoxDecoration(
+            color: selected ? accent : colors.card,
+            borderRadius: BorderRadius.circular(18),
+            border: Border.all(
+              color: selected
+                  ? accent
+                  : isToday
+                  ? accent.withValues(alpha: 0.6)
+                  : colors.border,
+              width: isToday && !selected ? 1.4 : 1,
             ),
-            child: Text(
-              '${day.day}',
-              style: GoogleFonts.outfit(
-                fontSize: 15,
-                fontWeight: FontWeight.w800,
-                color: selected
-                    ? ink
-                    : past
-                        ? colors.borderSubtle
-                        : colors.textPrimary,
+            boxShadow: selected
+                ? [
+                    BoxShadow(
+                      color: accent.withValues(alpha: 0.35),
+                      blurRadius: 14,
+                      offset: const Offset(0, 5),
+                    ),
+                  ]
+                : null,
+          ),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Text(
+                isToday ? 'TODAY' : DateFormat('E').format(day).toUpperCase(),
+                style: GoogleFonts.dmSans(
+                  fontSize: 10.5,
+                  fontWeight: FontWeight.w800,
+                  letterSpacing: 0.6,
+                  color: soft,
+                ),
               ),
-            ),
+              const SizedBox(height: 3),
+              Text(
+                '${day.day}',
+                style: GoogleFonts.outfit(
+                  fontSize: 24,
+                  height: 1.05,
+                  fontWeight: FontWeight.w900,
+                  color: main,
+                ),
+              ),
+              const SizedBox(height: 3),
+              Text(
+                DateFormat('MMM').format(day).toUpperCase(),
+                style: GoogleFonts.dmSans(
+                  fontSize: 10.5,
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: 0.6,
+                  color: soft,
+                ),
+              ),
+            ],
           ),
         ),
-      ],
+      ),
     );
   }
 }
@@ -249,11 +222,13 @@ int get _lastMinute => AppConstants.bookingLastHour * 60;
 
 /// Every time the venue offers, from open to close.
 List<TimeOfDay> openingSlots() => [
-      for (var m = _openMinute;
-          m <= _lastMinute;
-          m += AppConstants.bookingSlotMinutes)
-        TimeOfDay(hour: m ~/ 60, minute: m % 60),
-    ];
+  for (
+    var m = _openMinute;
+    m <= _lastMinute;
+    m += AppConstants.bookingSlotMinutes
+  )
+    TimeOfDay(hour: m ~/ 60, minute: m % 60),
+];
 
 /// Whether a time is inside opening hours at all, whatever the day.
 bool timeIsWithinHours(TimeOfDay time) {
@@ -270,118 +245,138 @@ bool slotIsBookable(TimeOfDay slot, DateTime day, {DateTime? now}) {
   return _minutesOf(slot) > _minutesOf(TimeOfDay.fromDateTime(clock));
 }
 
-/// Hour and minute, one flick each. Two short wheels rather than a grid of
-/// times or a dialog: any arrival inside opening hours is two gestures away,
-/// and nothing the venue is closed for is ever on the wheel.
-class BookingTimeWheel extends StatefulWidget {
+/// "3 PM": the hour, with its meridiem, so the minutes need none.
+String _hourLabel(int hour) =>
+    '${hour % 12 == 0 ? 12 : hour % 12} ${hour < 12 ? 'AM' : 'PM'}';
+
+/// "3:35": the minutes inside an hour already named on its chip.
+String _minuteLabel(TimeOfDay t) =>
+    '${t.hour % 12 == 0 ? 12 : t.hour % 12}:${t.minute.toString().padLeft(2, '0')}';
+
+String _hhmm(TimeOfDay t) =>
+    '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}';
+
+/// Why some times are greyed out, in plain words.
+String _whyGreyedOut(BookingAvailability? a) {
+  final minutes = a?.durationMinutes ?? 0;
+  final hold = minutes <= 0
+      ? 'a while'
+      : minutes % 60 == 0
+      ? '${minutes ~/ 60} ${minutes == 60 ? 'hour' : 'hours'}'
+      : '$minutes min';
+  return 'Grey times are already booked. A booking holds the room for $hold, '
+      'so the times around it are taken too.';
+}
+
+/// One start time on offer, and whether anyone has it already.
+class _Slot {
+  final TimeOfDay time;
+  final bool free;
+  const _Slot(this.time, this.free);
+}
+
+/// Pick the hour, then the minute. Every time the venue offers is shown, and
+/// the ones already taken stay on screen, greyed out, so it is clear they
+/// exist and are gone rather than missing. Times that have passed today, or
+/// that the venue could not take at all, are not shown.
+class BookingTimePicker extends StatefulWidget {
   final DateTime? day;
   final TimeOfDay? selected;
   final Color accent;
   final ValueChanged<TimeOfDay> onPick;
 
-  const BookingTimeWheel({
+  /// What the venue says is still free on [day]. Null while that is not known
+  /// (loading, or the venue cannot say), when every time in opening hours is
+  /// offered and the server settles any clash.
+  final BookingAvailability? availability;
+
+  const BookingTimePicker({
     super.key,
     required this.day,
     required this.selected,
     required this.accent,
     required this.onPick,
+    this.availability,
   });
 
   @override
-  State<BookingTimeWheel> createState() => _BookingTimeWheelState();
+  State<BookingTimePicker> createState() => _BookingTimePickerState();
 }
 
-class _BookingTimeWheelState extends State<BookingTimeWheel> {
-  static const double _itemExtent = 38;
-
-  final _hourController = FixedExtentScrollController();
-  final _minuteController = FixedExtentScrollController();
-
+class _BookingTimePickerState extends State<BookingTimePicker> {
   @override
   void initState() {
     super.initState();
-    // Land on a real time straight away, so choosing one is a correction
-    // rather than another step.
+    // Land on a real, free time straight away, so choosing one is a
+    // correction rather than another step.
     WidgetsBinding.instance.addPostFrameCallback((_) => _settle());
   }
 
   @override
-  void didUpdateWidget(BookingTimeWheel old) {
+  void didUpdateWidget(BookingTimePicker old) {
     super.didUpdateWidget(old);
-    if (old.day != widget.day || old.selected != widget.selected) {
+    if (old.day != widget.day ||
+        old.selected != widget.selected ||
+        old.availability != widget.availability) {
       WidgetsBinding.instance.addPostFrameCallback((_) => _settle());
     }
   }
 
-  @override
-  void dispose() {
-    _hourController.dispose();
-    _minuteController.dispose();
-    super.dispose();
+  /// Every time still worth showing on the chosen day, free or taken.
+  List<_Slot> get _slots {
+    final day = widget.day;
+    if (day == null) return const [];
+    final a = widget.availability;
+    return [
+      for (final t in openingSlots())
+        if (slotIsBookable(t, day) && (a == null || a.offers(_hhmm(t))))
+          _Slot(t, a == null || a.isFree(_hhmm(t))),
+    ];
   }
 
-  /// All the times still on offer for the chosen day.
-  List<TimeOfDay> get _times => [
-        for (final t in openingSlots())
-          if (widget.day == null || slotIsBookable(t, widget.day!)) t,
-      ];
+  List<_Slot> get _freeSlots => [
+    for (final s in _slots)
+      if (s.free) s,
+  ];
 
-  List<int> get _hours {
-    final seen = <int>[];
-    for (final t in _times) {
-      if (!seen.contains(t.hour)) seen.add(t.hour);
-    }
-    return seen;
-  }
-
-  List<int> _minutesFor(int hour) =>
-      [for (final t in _times) if (t.hour == hour) t.minute];
-
-  /// The time the wheels are showing, which is the chosen one when it is
-  /// still available, and the first one left otherwise.
+  /// The time being shown as chosen: the picked one while it is still free,
+  /// otherwise the first free time left.
   TimeOfDay? get _showing {
-    final times = _times;
-    if (times.isEmpty) return null;
+    final free = _freeSlots;
+    if (free.isEmpty) return null;
     final chosen = widget.selected;
-    if (chosen != null && times.any((t) => _isSameTime(t, chosen))) {
+    if (chosen != null && free.any((s) => _isSameTime(s.time, chosen))) {
       return chosen;
     }
-    return times.first;
+    return free.first.time;
   }
 
-  /// Keeps the wheels, and the booking, on the same time.
+  /// Keeps the picker, and the booking, on the same time.
   void _settle() {
     final showing = _showing;
     if (showing == null || !mounted) return;
     if (widget.selected == null || !_isSameTime(widget.selected!, showing)) {
       widget.onPick(showing);
     }
-    _scrollTo(_hourController, _hours.indexOf(showing.hour));
-    _scrollTo(_minuteController, _minutesFor(showing.hour).indexOf(showing.minute));
   }
 
-  void _scrollTo(FixedExtentScrollController controller, int index) {
-    if (index < 0 || !controller.hasClients) return;
-    if (controller.selectedItem != index) controller.jumpToItem(index);
-  }
-
-  void _pickHour(int index) {
-    final hours = _hours;
-    if (index < 0 || index >= hours.length) return;
-    final hour = hours[index];
-    final minutes = _minutesFor(hour);
+  void _pickHour(int hour) {
+    final free = [
+      for (final s in _freeSlots)
+        if (s.time.hour == hour) s.time,
+    ];
+    if (free.isEmpty) return;
+    HapticFeedback.selectionClick();
     final wanted = widget.selected?.minute ?? 0;
-    // Keep the minute where the wheel left it when that hour still has it.
-    final minute = minutes.contains(wanted) ? wanted : minutes.first;
-    widget.onPick(TimeOfDay(hour: hour, minute: minute));
+    // Keep the minute when the new hour has it free.
+    widget.onPick(
+      free.firstWhere((t) => t.minute == wanted, orElse: () => free.first),
+    );
   }
 
-  void _pickMinute(int index) {
-    final showing = _showing;
-    if (showing == null) return;
-    final minutes = _minutesFor(showing.hour);
-    if (index < 0 || index >= minutes.length) return;
-    widget.onPick(TimeOfDay(hour: showing.hour, minute: minutes[index]));
+  void _pickMinute(TimeOfDay time) {
+    HapticFeedback.selectionClick();
+    widget.onPick(time);
   }
 
   @override
@@ -389,7 +384,7 @@ class _BookingTimeWheelState extends State<BookingTimeWheel> {
     final colors = context.appColors;
     final showing = _showing;
 
-    if (showing == null) {
+    if (widget.day == null || showing == null) {
       return Container(
         width: double.infinity,
         padding: const EdgeInsets.all(14),
@@ -404,7 +399,13 @@ class _BookingTimeWheelState extends State<BookingTimeWheel> {
             const SizedBox(width: 9),
             Expanded(
               child: Text(
-                'Too late for today. Pick another day.',
+                widget.day == null
+                    ? 'Pick a date first.'
+                    : _slots.isNotEmpty
+                    ? 'Fully booked on this day. Pick another day.'
+                    : _sameDay(widget.day!, DateTime.now())
+                    ? 'Too late for today. Pick another day.'
+                    : 'No times left on this day. Pick another day.',
                 style: GoogleFonts.dmSans(
                   fontSize: 13,
                   fontWeight: FontWeight.w600,
@@ -417,128 +418,281 @@ class _BookingTimeWheelState extends State<BookingTimeWheel> {
       );
     }
 
-    final hours = _hours;
-    final minutes = _minutesFor(showing.hour);
+    final slots = _slots;
+    final hours = <int>[];
+    for (final s in slots) {
+      if (!hours.contains(s.time.hour)) hours.add(s.time.hour);
+    }
+    final inHour = [
+      for (final s in slots)
+        if (s.time.hour == showing.hour) s,
+    ];
 
     return Container(
-      height: _itemExtent * 3 + 16,
+      padding: const EdgeInsets.fromLTRB(14, 14, 14, 14),
       decoration: BoxDecoration(
         color: colors.card,
         borderRadius: BorderRadius.circular(16),
         border: Border.all(color: colors.border),
       ),
-      child: Stack(
-        alignment: Alignment.center,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // The band marks what is chosen, so neither wheel needs a label.
-          Container(
-            height: _itemExtent,
-            margin: const EdgeInsets.symmetric(horizontal: 10),
-            decoration: BoxDecoration(
-              color: widget.accent.withValues(alpha: 0.12),
-              borderRadius: BorderRadius.circular(11),
-              border: Border.all(color: widget.accent.withValues(alpha: 0.4)),
-            ),
-          ),
           Row(
             children: [
-              Expanded(
-                child: _Wheel(
-                  key: const Key('booking-hour-wheel'),
-                  controller: _hourController,
-                  count: hours.length,
-                  onChanged: _pickHour,
-                  align: Alignment.centerRight,
-                  padding: const EdgeInsets.only(right: 10),
-                  labelAt: (i) => _hourLabel(context, hours[i]),
-                  selectedAt: (i) => hours[i] == showing.hour,
+              Expanded(child: _PickerLabel('Your time')),
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 6,
                 ),
-              ),
-              Text(
-                ':',
-                style: GoogleFonts.outfit(
-                  fontSize: 17,
-                  fontWeight: FontWeight.w900,
-                  color: colors.textMuted,
+                decoration: BoxDecoration(
+                  color: widget.accent.withValues(alpha: 0.14),
+                  borderRadius: BorderRadius.circular(10),
                 ),
-              ),
-              Expanded(
-                child: _Wheel(
-                  key: const Key('booking-minute-wheel'),
-                  controller: _minuteController,
-                  count: minutes.length,
-                  onChanged: _pickMinute,
-                  align: Alignment.centerLeft,
-                  padding: const EdgeInsets.only(left: 10),
-                  labelAt: (i) => minutes[i].toString().padLeft(2, '0'),
-                  selectedAt: (i) => minutes[i] == showing.minute,
+                child: Text(
+                  '${_minuteLabel(showing)} ${showing.hour < 12 ? 'AM' : 'PM'}',
+                  key: const Key('booking-time-readout'),
+                  style: GoogleFonts.outfit(
+                    fontSize: 18,
+                    fontWeight: FontWeight.w900,
+                    color: colors.textPrimary,
+                  ),
                 ),
               ),
             ],
+          ),
+          const SizedBox(height: 14),
+          Wrap(
+            key: const Key('booking-hour-picker'),
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              for (final h in hours)
+                _TimeChip(
+                  key: Key('hour-$h'),
+                  label: _hourLabel(h),
+                  selected: h == showing.hour,
+                  booked: !slots.any((s) => s.time.hour == h && s.free),
+                  bookedMessage: '${_hourLabel(h)} is fully booked.',
+                  accent: widget.accent,
+                  onTap: () => _pickHour(h),
+                ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          _Legend(accent: widget.accent),
+          if (slots.any((s) => !s.free)) ...[
+            const SizedBox(height: 10),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.only(top: 1),
+                  child: Icon(
+                    Icons.info_outline_rounded,
+                    size: 14,
+                    color: colors.textMuted,
+                  ),
+                ),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: Text(
+                    _whyGreyedOut(widget.availability),
+                    style: GoogleFonts.dmSans(
+                      fontSize: 11.5,
+                      height: 1.35,
+                      color: colors.textMuted,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ],
+          const SizedBox(height: 14),
+          LayoutBuilder(
+            builder: (context, box) {
+              const gap = 8.0;
+              const perRow = 6;
+              final width = (box.maxWidth - gap * (perRow - 1)) / perRow;
+              return Wrap(
+                key: const Key('booking-minute-picker'),
+                spacing: gap,
+                runSpacing: gap,
+                children: [
+                  for (final s in inHour)
+                    SizedBox(
+                      width: width,
+                      child: _TimeChip(
+                        key: Key('slot-${_hhmm(s.time)}'),
+                        label: _minuteLabel(s.time),
+                        selected: _isSameTime(s.time, showing),
+                        booked: !s.free,
+                        bookedMessage:
+                            '${_minuteLabel(s.time)} ${s.time.hour < 12 ? 'AM' : 'PM'} is already booked.',
+                        accent: widget.accent,
+                        expand: true,
+                        onTap: () => _pickMinute(s.time),
+                      ),
+                    ),
+                ],
+              );
+            },
           ),
         ],
       ),
     );
   }
-
-  /// "3 PM" rather than "15", with the meridiem on the hour so no third wheel
-  /// is needed.
-  String _hourLabel(BuildContext context, int hour) =>
-      TimeOfDay(hour: hour, minute: 0).format(context).replaceFirst(':00', '');
 }
 
-/// One column of the time wheel.
-class _Wheel extends StatelessWidget {
-  final FixedExtentScrollController controller;
-  final int count;
-  final ValueChanged<int> onChanged;
-  final String Function(int index) labelAt;
-  final bool Function(int index) selectedAt;
-  final Alignment align;
-  final EdgeInsets padding;
-
-  const _Wheel({
-    super.key,
-    required this.controller,
-    required this.count,
-    required this.onChanged,
-    required this.labelAt,
-    required this.selectedAt,
-    required this.align,
-    required this.padding,
-  });
+/// The key to the chips: free, yours, taken. Said with the chips' own look,
+/// so nobody has to guess what grey means.
+class _Legend extends StatelessWidget {
+  final Color accent;
+  const _Legend({required this.accent});
 
   @override
   Widget build(BuildContext context) {
     final colors = context.appColors;
 
-    return ListWheelScrollView.useDelegate(
-      controller: controller,
-      itemExtent: _BookingTimeWheelState._itemExtent,
-      physics: const FixedExtentScrollPhysics(),
-      diameterRatio: 1.6,
-      perspective: 0.004,
-      overAndUnderCenterOpacity: 0.45,
-      onSelectedItemChanged: onChanged,
-      childDelegate: ListWheelChildBuilderDelegate(
-        childCount: count,
-        builder: (context, i) {
-          if (i < 0 || i >= count) return null;
-          final on = selectedAt(i);
-          return Container(
-            alignment: align,
-            padding: padding,
-            child: Text(
-              labelAt(i),
-              maxLines: 1,
-              style: GoogleFonts.outfit(
-                fontSize: on ? 19 : 17,
-                fontWeight: on ? FontWeight.w900 : FontWeight.w700,
-                color: on ? colors.textPrimary : colors.textSecondary,
+    Widget item(String label, Color fill, Color border) => Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Container(
+          width: 14,
+          height: 14,
+          decoration: BoxDecoration(
+            color: fill,
+            borderRadius: BorderRadius.circular(4),
+            border: Border.all(color: border),
+          ),
+        ),
+        const SizedBox(width: 6),
+        Text(
+          label,
+          style: GoogleFonts.dmSans(
+            fontSize: 11.5,
+            fontWeight: FontWeight.w600,
+            color: colors.textSecondary,
+          ),
+        ),
+      ],
+    );
+
+    return Wrap(
+      spacing: 16,
+      runSpacing: 6,
+      children: [
+        item('Available', Colors.transparent, colors.border),
+        item('Your choice', accent, accent),
+        item(
+          'Booked',
+          colors.borderSubtle.withValues(alpha: 0.55),
+          Colors.transparent,
+        ),
+      ],
+    );
+  }
+}
+
+class _PickerLabel extends StatelessWidget {
+  final String text;
+  const _PickerLabel(this.text);
+
+  @override
+  Widget build(BuildContext context) => Text(
+    text.toUpperCase(),
+    style: GoogleFonts.dmSans(
+      fontSize: 10.5,
+      fontWeight: FontWeight.w800,
+      letterSpacing: 0.8,
+      color: context.appColors.textMuted,
+    ),
+  );
+}
+
+/// One hour or minute. Filled when chosen; greyed out when taken.
+class _TimeChip extends StatelessWidget {
+  final String label;
+  final bool selected;
+  final bool booked;
+  final bool expand;
+  final String? bookedMessage;
+  final Color accent;
+  final VoidCallback onTap;
+
+  const _TimeChip({
+    super.key,
+    required this.label,
+    required this.selected,
+    required this.booked,
+    required this.accent,
+    required this.onTap,
+    this.expand = false,
+    this.bookedMessage,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.appColors;
+    final ink = accent.computeLuminance() > 0.45
+        ? const Color(0xFF0A0A0A)
+        : Colors.white;
+    final fill = booked
+        ? colors.borderSubtle.withValues(alpha: 0.55)
+        : selected
+        ? accent
+        : Colors.transparent;
+    final border = booked
+        ? Colors.transparent
+        : selected
+        ? accent
+        : colors.border;
+
+    return Semantics(
+      button: true,
+      excludeSemantics: true,
+      enabled: !booked,
+      selected: selected,
+      onTap: booked ? null : onTap,
+      label: booked ? '$label, already booked' : label,
+      child: Material(
+        color: fill,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(12),
+          side: BorderSide(color: border),
+        ),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(12),
+          // A taken time says so when touched, rather than doing nothing.
+          onTap: booked
+              ? () => AppToast.showInfo(
+                  context,
+                  bookedMessage ?? 'That time is already booked.',
+                )
+              : onTap,
+          child: Container(
+            height: 40,
+            padding: expand ? null : const EdgeInsets.symmetric(horizontal: 14),
+            // Only fills its width when told to; in a Wrap it hugs its label.
+            child: Center(
+              widthFactor: expand ? null : 1,
+              child: Text(
+                label,
+                maxLines: 1,
+                style: GoogleFonts.outfit(
+                  fontSize: 14.5,
+                  fontWeight: selected ? FontWeight.w800 : FontWeight.w700,
+                  color: booked
+                      ? colors.textMuted.withValues(alpha: 0.6)
+                      : selected
+                      ? ink
+                      : colors.textPrimary,
+                ),
               ),
             ),
-          );
-        },
+          ),
+        ),
       ),
     );
   }

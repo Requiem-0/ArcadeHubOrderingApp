@@ -88,17 +88,10 @@ class CartScreen extends ConsumerWidget {
     final colors = context.appColors;
     final cart = ref.watch(cartProvider);
     final items = cart.values.toList();
-    final activeDiscount = AppConstants.isDiscountActiveNow();
     final totalItemCount = ref.watch(cartCountProvider);
 
     final subtotal = ref.watch(cartSubtotalProvider);
-    final promo = ref.watch(cartPromoProvider);
-    final discountAmount = promo.totalDiscount > 0
-        ? promo.totalDiscount
-        : (activeDiscount
-            ? (subtotal * ((AppConstants.discountPercentage ?? 10) / 100))
-                .roundToDouble()
-            : 0.0);
+    final discountAmount = ref.watch(cartDiscountProvider);
     final tax = ref.watch(cartVatProvider);
     final total = ref.watch(cartGrandTotalProvider);
     final isEmpty = items.isEmpty;
@@ -179,9 +172,7 @@ class CartScreen extends ConsumerWidget {
                                 const SizedBox(width: 10),
                                 Expanded(
                                   child: Text(
-                                    promo.totalDiscount > 0
-                                        ? 'Promo Savings Applied (-NPR ${discountAmount.toStringAsFixed(0)})'
-                                        : '10% Discount Applied (-NPR ${discountAmount.toInt()})',
+                                    'Savings applied (-${AppConstants.formatPrice(discountAmount)})',
                                     style: GoogleFonts.dmSans(
                                       fontSize: 13,
                                       fontWeight: FontWeight.bold,
@@ -304,7 +295,7 @@ class _CartItemCard extends StatelessWidget {
                 ],
                 const SizedBox(height: 4),
                 Text(
-                  'Rs ${item.totalPrice.toStringAsFixed(0)}',
+                  'Rs ${AppConstants.amount(item.totalPrice)}',
                   style: GoogleFonts.dmSans(
                     fontSize: 15,
                     fontWeight: FontWeight.bold,
@@ -370,10 +361,10 @@ class _PriceSummary extends StatelessWidget {
       ),
       child: Column(
         children: [
-          _Row('Subtotal', 'NPR ${subtotal.toInt()}'),
+          _Row('Subtotal', AppConstants.formatPrice(subtotal)),
           if (discount > 0)
-            _Row('10% App Discount', '-NPR ${discount.toInt()}', color: AppColors.success),
-          _Row('Govt VAT (13%)', 'NPR ${tax.toInt()}'),
+            _Row('Savings', '-${AppConstants.formatPrice(discount)}', color: AppColors.success),
+          _Row('VAT', AppConstants.formatPrice(tax)),
           Divider(color: colors.border, height: 24),
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -387,7 +378,7 @@ class _PriceSummary extends StatelessWidget {
                 ),
               ),
               Text(
-                'NPR ${total.toInt()}',
+                AppConstants.formatPrice(total),
                 style: GoogleFonts.outfit(
                   fontSize: 22,
                   fontWeight: FontWeight.w800,
@@ -451,7 +442,7 @@ class _CheckoutBar extends StatelessWidget {
       child: SafeArea(
         top: false,
         child: PrimaryButton(
-          label: 'Checkout · NPR ${total.toInt()}',
+          label: 'Checkout · ${AppConstants.formatPrice(total)}',
           onPressed: onTap,
         ),
       ),

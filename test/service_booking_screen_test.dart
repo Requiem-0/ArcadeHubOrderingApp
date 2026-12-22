@@ -9,7 +9,8 @@ import 'package:arcadehuborderingapp/features/services/service_booking_screen.da
 void main() {
   Future<void> pumpBooking(WidgetTester tester, String location,
       {double width = 360}) async {
-    tester.view.physicalSize = Size(width, 780);
+    // Tall, so the whole page is built and not just what fits on screen.
+    tester.view.physicalSize = Size(width, 2600);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
 
@@ -37,66 +38,40 @@ void main() {
 
     expect(find.text('PS5 Console Rental'), findsOneWidget);
     expect(find.text('Request booking'), findsOneWidget);
-    // The wheel opens on the first time available, so only the date is
-    // still missing from the footer.
-    expect(find.textContaining('10:00 AM · 2 people'), findsOneWidget);
+    // The page opens on a day with times left and the first free time, so
+    // the footer already reads as a booking.
+    expect(find.text('2 people'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
   testWidgets('picking a date updates the footer', (tester) async {
     await pumpBooking(tester, '/service-booking?serviceId=srv-ps5');
 
-    final today = DateTime.now();
-    // The calendar opens on the week holding today. A week that straddles two
-    // months is labelled "Sep - Oct", so match the month rather than the label.
-    expect(
-      find.textContaining(DateFormat('MMM').format(today)),
-      findsWidgets,
-    );
-
-    await tester.tap(find.text('${today.day}'));
-    await tester.pump(const Duration(milliseconds: 200));
+    final tomorrow = DateTime.now().add(const Duration(days: 1));
+    final strip = find.byKey(const Key('booking-date-strip'));
+    await tester.tap(find.descendant(
+      of: strip,
+      matching: find.text('${tomorrow.day}'),
+    ).first);
+    await tester.pump(const Duration(milliseconds: 300));
 
     expect(
-      find.textContaining(DateFormat('EEE d MMM').format(today)),
+      find.text(DateFormat('EEE, d MMM').format(tomorrow)),
       findsOneWidget,
     );
-    expect(find.textContaining('2 people'), findsOneWidget);
+    expect(find.text('2 people'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('will not go back past this week', (tester) async {
+  testWidgets('the dates start today, with nothing behind it', (tester) async {
     await pumpBooking(tester, '/service-booking?serviceId=srv-ps5');
 
-    final today = DateTime.now();
-    await tester.tap(find.byIcon(Icons.chevron_left_rounded));
-    await tester.pump(const Duration(milliseconds: 200));
-
-    // Still on this week, so today is still the visible one.
-    expect(find.text('${today.day}'), findsOneWidget);
-
-    // Forward still pages, and a week that straddles two months says so.
-    await tester.tap(find.byIcon(Icons.chevron_right_rounded));
-    await tester.pump(const Duration(milliseconds: 200));
-    expect(tester.takeException(), isNull);
-  });
-
-  testWidgets('a day that has gone cannot be picked', (tester) async {
-    await pumpBooking(tester, '/service-booking?serviceId=srv-ps5');
-
-    final today = DateTime.now();
-    // Sunday opens the week with nothing behind it, so there is nothing to test.
-    if (today.weekday % 7 == 0) return;
-
-    final yesterday = today.subtract(const Duration(days: 1));
-    await tester.tap(find.text('${yesterday.day}'));
-    await tester.pump(const Duration(milliseconds: 200));
-
-    // The footer still has no date in it.
-    expect(
-      find.textContaining(DateFormat('EEE d MMM').format(yesterday)),
-      findsNothing,
-    );
+    final strip = find.byKey(const Key('booking-date-strip'));
+    expect(find.descendant(of: strip, matching: find.text('TODAY')),
+        findsOneWidget);
+    final yesterday = DateTime.now().subtract(const Duration(days: 1));
+    final label = DateFormat('EEEE d MMMM').format(yesterday);
+    expect(find.bySemanticsLabel(label), findsNothing);
     expect(tester.takeException(), isNull);
   });
 
@@ -116,52 +91,25 @@ void main() {
   });
 
 
-  testWidgets('offers hour and minute as two wheels', (tester) async {
+  testWidgets('offers hour and minute as chips', (tester) async {
     await pumpBooking(tester, '/service-booking?serviceId=srv-ps5');
 
-    expect(find.byKey(const Key('booking-hour-wheel')), findsOneWidget);
-    expect(find.byKey(const Key('booking-minute-wheel')), findsOneWidget);
-    // Hours read as "10 AM", not 10:00, and stop at closing time.
-    expect(find.text('10 AM'), findsOneWidget);
-    expect(find.text('11 PM'), findsNothing);
+    expect(find.byKey(const Key('booking-hour-picker')), findsOneWidget);
+    expect(find.byKey(const Key('booking-minute-picker')), findsOneWidget);
+    // Hours read as "3 PM" and stop at closing time; nothing outside the
+    // opening hours is offered.
     expect(find.text('9 AM'), findsNothing);
+    expect(find.text('11 PM'), findsNothing);
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('minutes go finer than the half hour', (tester) async {
+  testWidgets('opens on a day that still has times', (tester) async {
     await pumpBooking(tester, '/service-booking?serviceId=srv-ps5');
 
-    // Five-minute steps, so 3:35 is as reachable as 3:30. Only the rows near
-    // the middle of the wheel are built, so this checks the next ones along.
-    // Scoped to the wheel: the calendar beside it numbers its days too, and
-    // which numbers those are depends on the day the test runs.
-    Finder onWheel(String text) => find.descendant(
-      of: find.byKey(const Key('booking-minute-wheel')),
-      matching: find.text(text),
-    );
-    expect(onWheel('00'), findsOneWidget);
-    expect(onWheel('05'), findsOneWidget);
-    expect(onWheel('10'), findsOneWidget);
-    expect(tester.takeException(), isNull);
-  });
-
-  testWidgets('turning the minute wheel changes the booking', (tester) async {
-    await pumpBooking(tester, '/service-booking?serviceId=srv-ps5');
-
-    await tester.drag(
-      find.byKey(const Key('booking-minute-wheel')),
-      const Offset(0, -90),
-    );
-    // The wheel snaps to a row, then the booking and the footer follow.
-    for (var i = 0; i < 6; i++) {
-      await tester.pump(const Duration(milliseconds: 200));
-    }
-
-    // Where it lands depends on the snap, so this checks the footer moved off
-    // the opening time and still reads as a booking. Matching on the footer
-    // only, since the header also prints the opening hours.
-    expect(find.textContaining('10:00 AM · 2 people'), findsNothing);
-    expect(find.textContaining('· 2 people'), findsOneWidget);
+    // Never on an empty day: the picker is showing times, not a "too late"
+    // message, and the footer already has a date in it.
+    expect(find.textContaining('Too late'), findsNothing);
+    expect(find.byKey(const Key('booking-minute-picker')), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 

@@ -63,7 +63,7 @@ class _ProductDetailScreenState extends ConsumerState<ProductDetailScreen> {
         (v) => v.id == selectedId,
         orElse: () => product.variants.first,
       );
-      return variant.price;
+      return product.discountedPrice(variant.price);
     }
     return product.effectivePrice;
   }
@@ -392,7 +392,7 @@ class _ProductDetailScreenState extends ConsumerState<ProductDetailScreen> {
                                     ),
                                   ),
                                   Text(
-                                    'Rs ${v.price.toStringAsFixed(0)}',
+                                    'Rs ${AppConstants.amount(product.discountedPrice(v.price))}',
                                     style: AppTextStyles.semibold(
                                       colors.primaryRed,
                                       size: 14,
@@ -482,7 +482,7 @@ class _ProductDetailScreenState extends ConsumerState<ProductDetailScreen> {
                                       Row(
                                         children: [
                                           Text(
-                                            '+Rs ${a.price.toStringAsFixed(0)}',
+                                            '+Rs ${AppConstants.amount(a.price)}',
                                             style: AppTextStyles.semibold(
                                               colors.primaryRed,
                                               size: 13,
@@ -737,7 +737,7 @@ class _ProductDetailScreenState extends ConsumerState<ProductDetailScreen> {
                                   ),
                                   const SizedBox(width: 8),
                                   Text(
-                                    'Add • Rs ${(unitPrice * _itemCount).toStringAsFixed(0)}',
+                                    'Add • Rs ${AppConstants.amount(unitPrice * _itemCount)}',
                                     style: AppTextStyles.semibold(
                                       Colors.white,
                                       size: 15,

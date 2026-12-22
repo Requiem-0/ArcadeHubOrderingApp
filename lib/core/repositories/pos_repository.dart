@@ -171,7 +171,10 @@ class PosRepository {
   /// their own home section and stay out of both.
   Future<List<ProductModel>> getProductsForZone(String zoneId, {String? businessId}) async {
     final catalog = await getCatalog(businessId: businessId);
-    final menu = catalog.where((p) => !_isBundle(p)).toList();
+    // Bookable items are booked, not ordered, so they are never on a zone's
+    // menu; they show in that zone's booking section instead.
+    final menu =
+        catalog.where((p) => !_isBundle(p) && !p.isBookable).toList();
 
     switch (zoneId.toLowerCase()) {
       case 'sportsbar':
@@ -199,8 +202,18 @@ final zoneProductsProvider = FutureProvider.family<List<ProductModel>, String>((
   return ref.read(posRepositoryProvider).getProductsForZone(zoneId);
 });
 
+/// What the customer can order: the POS catalogue without the items that are
+/// booked instead (a `Book-<Zone>` category, "Bookings", or a bookable tag).
+/// Those belong to the Book tab, so no menu, search or favourites list sees
+/// them. Bookable services read the catalogue directly, not through this.
 final catalogProvider = FutureProvider<List<ProductModel>>((ref) async {
-  return ref.read(posRepositoryProvider).getCatalog(businessId: AppConstants.activeBusinessId);
+  final all = await ref
+      .read(posRepositoryProvider)
+      .getCatalog(businessId: AppConstants.activeBusinessId);
+  return [
+    for (final p in all)
+      if (!p.isBookable) p,
+  ];
 });
 
 final bundleProductsProvider = Provider<AsyncValue<List<ProductModel>>>((ref) {

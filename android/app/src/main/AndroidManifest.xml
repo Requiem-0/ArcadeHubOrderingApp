@@ -3,6 +3,9 @@
          calls all go over HTTPS. Without this, release APKs fall back to
          the local sample catalog. -->
     <uses-permission android:name="android.permission.INTERNET"/>
+    <!-- Scanning the QR code on a table. -->
+    <uses-permission android:name="android.permission.CAMERA"/>
+    <uses-feature android:name="android.hardware.camera" android:required="false"/>
     <application
         android:label="Arcade Hub"
         android:name="${applicationName}"

@@ -62,9 +62,8 @@ class MyBookingsScreen extends ConsumerWidget {
         ),
       ),
       body: loggedInAsync.when(
-        loading: () => Center(
-          child: CircularProgressIndicator(color: colors.primaryRed),
-        ),
+        loading: () =>
+            Center(child: CircularProgressIndicator(color: colors.primaryRed)),
         error: (_, _) => _buildGuestState(context, colors),
         data: (isLoggedIn) {
           if (!isLoggedIn) {
@@ -140,9 +139,8 @@ class MyBookingsScreen extends ConsumerWidget {
       color: colors.primaryRed,
       onRefresh: () => ref.refresh(myBookingsProvider.future),
       child: async.when(
-        loading: () => Center(
-          child: CircularProgressIndicator(color: colors.primaryRed),
-        ),
+        loading: () =>
+            Center(child: CircularProgressIndicator(color: colors.primaryRed)),
         error: (err, _) => Center(
           child: EmptyState(
             iconData: Icons.event_busy_rounded,
@@ -165,7 +163,8 @@ class MyBookingsScreen extends ConsumerWidget {
                 iconData: Icons.event_available_rounded,
                 iconColor: colors.primaryRed,
                 title: 'No bookings yet',
-                subtitle: 'Your appointments and station bookings will show up here.',
+                subtitle:
+                    'Your appointments and station bookings will show up here.',
                 action: TextButton(
                   onPressed: () => context.go('/book'),
                   child: Text(
@@ -179,7 +178,12 @@ class MyBookingsScreen extends ConsumerWidget {
 
           return ListView.separated(
             physics: const AlwaysScrollableScrollPhysics(),
-            padding: EdgeInsets.fromLTRB(context.gutter, 16, context.gutter, 40),
+            padding: EdgeInsets.fromLTRB(
+              context.gutter,
+              16,
+              context.gutter,
+              40,
+            ),
             itemCount: requests.length + 1,
             separatorBuilder: (_, _) => const SizedBox(height: 16),
             itemBuilder: (context, i) {
@@ -228,7 +232,8 @@ class _RequestCard extends ConsumerWidget {
     final accent = zone.isEmpty
         ? colors.primaryRed
         : colors.resolveZoneForeground(zone.first.color);
-    final off = request.status == BookingStatus.cancelled ||
+    final off =
+        request.status == BookingStatus.cancelled ||
         request.status == BookingStatus.declined ||
         request.status == BookingStatus.noShow;
 
@@ -308,8 +313,12 @@ class _RequestCard extends ConsumerWidget {
                         Row(
                           children: [
                             TextButton.icon(
-                              onPressed: () => _openRescheduleSheet(context, ref),
-                              icon: const Icon(Icons.edit_calendar_rounded, size: 14),
+                              onPressed: () =>
+                                  _openRescheduleSheet(context, ref),
+                              icon: const Icon(
+                                Icons.edit_calendar_rounded,
+                                size: 14,
+                              ),
                               label: Text(
                                 'Reschedule',
                                 style: GoogleFonts.dmSans(
@@ -330,7 +339,10 @@ class _RequestCard extends ConsumerWidget {
                             const SizedBox(width: 8),
                             TextButton.icon(
                               onPressed: () => _openWhatsApp(context),
-                              icon: const Icon(Icons.chat_bubble_outline_rounded, size: 14),
+                              icon: const Icon(
+                                Icons.chat_bubble_outline_rounded,
+                                size: 14,
+                              ),
                               label: Text(
                                 'Chat',
                                 style: GoogleFonts.dmSans(
@@ -408,10 +420,7 @@ class _RequestCard extends ConsumerWidget {
 
   void _openWhatsApp(BuildContext context) {
     HapticFeedback.lightImpact();
-    launchUrl(
-      whatsappUriFor(request),
-      mode: LaunchMode.externalApplication,
-    );
+    launchUrl(whatsappUriFor(request), mode: LaunchMode.externalApplication);
   }
 
   Future<void> _openRescheduleSheet(BuildContext context, WidgetRef ref) async {
@@ -437,7 +446,9 @@ class _RequestCard extends ConsumerWidget {
     final time24 =
         '${picked.time.hour.toString().padLeft(2, '0')}:${picked.time.minute.toString().padLeft(2, '0')}';
     try {
-      await ref.read(bookingRepositoryProvider).reschedule(
+      await ref
+          .read(bookingRepositoryProvider)
+          .reschedule(
             id: request.id,
             day: picked.day,
             time: time24,
@@ -562,9 +573,11 @@ class PendingRequestsStrip extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final colors = context.appColors;
-    final waiting = ref.watch(myBookingsProvider).valueOrNull?.where(
-              (r) => r.status == BookingStatus.requested,
-            ) ??
+    final waiting =
+        ref
+            .watch(myBookingsProvider)
+            .valueOrNull
+            ?.where((r) => r.status == BookingStatus.requested) ??
         const <BookingRequest>[];
     if (waiting.isEmpty) return const SizedBox.shrink();
 
@@ -585,7 +598,11 @@ class PendingRequestsStrip extends ConsumerWidget {
             ),
             child: Row(
               children: [
-                Icon(Icons.schedule_rounded, size: 17, color: colors.primaryRed),
+                Icon(
+                  Icons.schedule_rounded,
+                  size: 17,
+                  color: colors.primaryRed,
+                ),
                 const SizedBox(width: 10),
                 Expanded(
                   child: Text(
@@ -619,17 +636,17 @@ class PendingRequestsStrip extends ConsumerWidget {
 typedef _NewSlot = ({DateTime day, TimeOfDay time, String reason});
 
 /// Moving a booking, with the same date and time limits as making one.
-class _RescheduleSheet extends StatefulWidget {
+class _RescheduleSheet extends ConsumerStatefulWidget {
   final BookingRequest request;
   final Color accent;
 
   const _RescheduleSheet({required this.request, required this.accent});
 
   @override
-  State<_RescheduleSheet> createState() => _RescheduleSheetState();
+  ConsumerState<_RescheduleSheet> createState() => _RescheduleSheetState();
 }
 
-class _RescheduleSheetState extends State<_RescheduleSheet> {
+class _RescheduleSheetState extends ConsumerState<_RescheduleSheet> {
   final _reasonController = TextEditingController();
   late DateTime _day;
   TimeOfDay? _time;
@@ -661,10 +678,11 @@ class _RescheduleSheetState extends State<_RescheduleSheet> {
       AppToast.showWarning(context, 'Pick a time first.');
       return;
     }
-    Navigator.pop<_NewSlot>(
-      context,
-      (day: _day, time: time, reason: _reasonController.text),
-    );
+    Navigator.pop<_NewSlot>(context, (
+      day: _day,
+      time: time,
+      reason: _reasonController.text,
+    ));
   }
 
   @override
@@ -698,7 +716,7 @@ class _RescheduleSheetState extends State<_RescheduleSheet> {
             style: GoogleFonts.dmSans(fontSize: 13, color: colors.textMuted),
           ),
           const SizedBox(height: 18),
-          BookingWeekCalendar(
+          BookingDateStrip(
             selected: _day,
             accent: widget.accent,
             onPick: (day) => setState(() {
@@ -707,10 +725,18 @@ class _RescheduleSheetState extends State<_RescheduleSheet> {
             }),
           ),
           const SizedBox(height: 12),
-          BookingTimeWheel(
+          BookingTimePicker(
             day: _day,
             selected: _time,
             accent: widget.accent,
+            availability: ref
+                .watch(
+                  bookingAvailabilityProvider((
+                    day: _day,
+                    productId: widget.request.productId,
+                  )),
+                )
+                .valueOrNull,
             onPick: (t) => setState(() => _time = t),
           ),
           const SizedBox(height: 14),

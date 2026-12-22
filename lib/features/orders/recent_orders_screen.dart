@@ -167,7 +167,7 @@ class RecentOrdersScreen extends ConsumerWidget {
                                     Expanded(
                                       child: _StatItem(
                                         value:
-                                            '${AppConstants.currencySymbol} ${totalSpent.toStringAsFixed(0)}',
+                                            '${AppConstants.currencySymbol} ${AppConstants.amount(totalSpent)}',
                                         label: 'total spent',
                                       ),
                                     ),
@@ -362,7 +362,7 @@ class _OrderCard extends StatelessWidget {
                   children: [
                     Expanded(
                       child: Text(
-                        '${AppConstants.currencySymbol} ${order.total.toStringAsFixed(0)}',
+                        '${AppConstants.currencySymbol} ${AppConstants.amount(order.total)}',
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: AppTextStyles.bold(colors.textPrimary, size: 18),

@@ -131,10 +131,6 @@ class OrderDetailScreen extends ConsumerWidget {
                   child: ListView(
                     padding: EdgeInsets.fromLTRB(context.gutter, 8, context.gutter, 40),
                     children: [
-                      // ── Status Stepper ───────────────────────────────
-                      _buildStatusTracker(colors, order),
-                      const SizedBox(height: 24),
-
                       // ── Location & Metadata Card ──────────────────────
                       Container(
                         padding: const EdgeInsets.all(18),
@@ -237,7 +233,7 @@ class OrderDetailScreen extends ConsumerWidget {
                             _buildSummaryRow(
                               colors,
                               'Grand Total',
-                              '${AppConstants.currencySymbol} ${order.total.toStringAsFixed(0)}',
+                              '${AppConstants.currencySymbol} ${AppConstants.amount(order.total)}',
                               isTotal: true,
                             ),
                           ],
@@ -280,108 +276,9 @@ class OrderDetailScreen extends ConsumerWidget {
     );
   }
 
-  Widget _buildStatusTracker(AppThemeColors colors, OrderModel order) {
-    final isCompleted = order.status == OrderStatus.completed;
-    final isCancelled = order.status == OrderStatus.cancelled;
-
-    return Container(
-      padding: const EdgeInsets.all(18),
-      decoration: BoxDecoration(
-        color: colors.card,
-        borderRadius: BorderRadius.circular(AppTheme.radiusL),
-        border: Border.all(
-          color: isCancelled ? AppColors.error.withValues(alpha: 0.3) : colors.primaryRed.withValues(alpha: 0.3),
-        ),
-        boxShadow: colors.cardShadow,
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            isCancelled
-                ? 'Order Cancelled'
-                : isCompleted
-                    ? 'Order Completed'
-                    : 'Order in Progress',
-            style: AppTextStyles.headingS(colors.textPrimary),
-          ),
-          const SizedBox(height: 16),
-          Row(
-            children: [
-              _buildStepIcon(
-                colors: colors,
-                icon: Icons.check_circle_rounded,
-                label: 'Placed',
-                active: true,
-                completed: true,
-              ),
-              _buildStepLine(colors: colors, active: !isCancelled),
-              _buildStepIcon(
-                colors: colors,
-                icon: Icons.soup_kitchen_rounded,
-                label: 'Kitchen',
-                active: !isCancelled,
-                completed: isCompleted,
-              ),
-              _buildStepLine(colors: colors, active: isCompleted),
-              _buildStepIcon(
-                colors: colors,
-                icon: isCancelled ? Icons.cancel_rounded : Icons.task_alt_rounded,
-                label: isCancelled ? 'Cancelled' : 'Served',
-                active: isCompleted || isCancelled,
-                completed: isCompleted,
-                isError: isCancelled,
-              ),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildStepIcon({
-    required AppThemeColors colors,
-    required IconData icon,
-    required String label,
-    required bool active,
-    required bool completed,
-    bool isError = false,
-  }) {
-    final color = isError
-        ? AppColors.error
-        : completed
-            ? AppColors.success
-            : active
-                ? colors.primaryRed
-                : colors.textMuted;
-
-    return Column(
-      children: [
-        Icon(icon, color: color, size: 24),
-        const SizedBox(height: 4),
-        Text(
-          label,
-          style: AppTextStyles.bodyXS(color).copyWith(
-            fontWeight: active ? FontWeight.bold : FontWeight.normal,
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget _buildStepLine({required AppThemeColors colors, required bool active}) {
-    return Expanded(
-      child: Container(
-        height: 2,
-        margin: const EdgeInsets.only(bottom: 16, left: 4, right: 4),
-        color: active ? colors.primaryRed : colors.border,
-      ),
-    );
-  }
-
   Widget _buildReceiptItem(AppThemeColors colors, OrderItem item) {
     final priceStr = item.price != null
-        ? '${AppConstants.currencySymbol} ${(item.price! * item.qty).toStringAsFixed(0)}'
+        ? '${AppConstants.currencySymbol} ${AppConstants.amount(item.price! * item.qty)}'
         : '';
 
     return Row(

@@ -3,7 +3,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:arcadehuborderingapp/core/brandkit/app_theme.dart';
 import 'package:arcadehuborderingapp/core/models/promotion.dart';
-import 'package:arcadehuborderingapp/core/repositories/order_repository.dart';
 import 'package:arcadehuborderingapp/core/repositories/promotion_repository.dart';
 import 'package:arcadehuborderingapp/features/cart/cart_provider.dart';
 import 'package:arcadehuborderingapp/features/cart/widgets/promo_code_box.dart';
@@ -123,21 +122,6 @@ void main() {
       expect(res.applied, isTrue);
       expect(res.discount, 9.21);
       expect(res.coupons.single.code, 'SAVE30');
-    });
-
-    test('parses TicketQuote from dryRun /api/ticket', () {
-      final quote = TicketQuote.fromJson({
-        'couponSaving': 30,
-        'offerSaving': 20,
-        'taxAmount': 58.5,
-        'grandTotal': 508.5,
-      });
-
-      expect(quote.couponSaving, 30);
-      expect(quote.offerSaving, 20);
-      expect(quote.totalSaving, 50);
-      expect(quote.taxAmount, 58.5);
-      expect(quote.grandTotal, 508.5);
     });
   });
 

@@ -131,8 +131,18 @@ class ServiceRepository {
 
   /// The zone a POS product belongs to. A category (or tag) named after the
   /// zone decides it; only without one is it guessed from the wording.
+  ///
+  /// A `Book-<Zone>` category ("Book-Area51") is the reliable way: it makes the
+  /// item bookable and names its zone in one category. The other routes are
+  /// kept for items set up before that convention.
   String inferZone(ProductModel p) =>
-      _namedZone(p.allCategories) ?? _namedZone(p.tags) ?? _guessZone(p);
+      _namedZone([
+        for (final c in p.allCategories)
+          if (ProductModel.bookingZoneOf(c) case final zone?) zone,
+      ]) ??
+      _namedZone(p.allCategories) ??
+      _namedZone(p.tags) ??
+      _guessZone(p);
 
   static String? _namedZone(List<String> labels) {
     String plain(String s) => s.toLowerCase().replaceAll(RegExp('[^a-z0-9]'), '');
@@ -237,7 +247,7 @@ final serviceRepositoryProvider = Provider<ServiceRepository>((ref) {
 
 /// The service behind a booking link, with the zone it belongs to.
 final serviceByIdProvider =
-    FutureProvider.family<BookableService?, String>((ref, id) async {
+    FutureProvider.autoDispose.family<BookableService?, String>((ref, id) async {
   final service = await ref.read(serviceRepositoryProvider).getServiceById(id);
   if (service == null) return null;
   final zone = AppConstants.groupBookingsByZone
@@ -257,7 +267,9 @@ class BookableService {
   const BookableService({required this.service, required this.zone});
 }
 
-final servicesProvider = FutureProvider.family<List<ServiceModel>, String>((ref, experienceId) async {
+// Auto-disposed, so leaving a page forgets the list and the next visit asks the
+// POS again. A photo or price changed there shows up without restarting the app.
+final servicesProvider = FutureProvider.autoDispose.family<List<ServiceModel>, String>((ref, experienceId) async {
   return ref.read(serviceRepositoryProvider).getServicesForExperience(experienceId);
 });
 
@@ -271,7 +283,7 @@ class ZoneServices {
 
 /// Everything bookable, grouped by zone or as one list.
 final bookableServicesProvider =
-    FutureProvider<List<ZoneServices>>((ref) async {
+    FutureProvider.autoDispose<List<ZoneServices>>((ref) async {
   final repo = ref.read(serviceRepositoryProvider);
   if (!AppConstants.groupBookingsByZone) {
     final services = [

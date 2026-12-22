@@ -4,71 +4,6 @@ import 'dart:developer' as dev;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../network/api_client.dart';
 import '../../features/orders/data/order_model.dart';
-import '../../features/orders/data/sample_orders.dart';
-
-/// Authoritative quote returned by `POST /api/ticket` with `dryRun: true`.
-class TicketQuote {
-  final double subtotal;
-  final double couponSaving;
-  final double offerSaving;
-  final double discount;
-  final double taxAmount;
-  final double grandTotal;
-
-  const TicketQuote({
-    required this.subtotal,
-    required this.couponSaving,
-    required this.offerSaving,
-    required this.discount,
-    required this.taxAmount,
-    required this.grandTotal,
-  });
-
-  double get totalSaving =>
-      (couponSaving + offerSaving) > 0 ? (couponSaving + offerSaving) : discount;
-
-  factory TicketQuote.fromJson(Map<String, dynamic> json) {
-    Map<String, dynamic> root = json;
-    if (root['data'] is Map<String, dynamic>) {
-      root = root['data'] as Map<String, dynamic>;
-    } else if (root['response'] is Map<String, dynamic>) {
-      root = root['response'] as Map<String, dynamic>;
-    }
-    if (root['Ticket'] is Map<String, dynamic>) {
-      root = root['Ticket'] as Map<String, dynamic>;
-    } else if (root['ticket'] is Map<String, dynamic>) {
-      root = root['ticket'] as Map<String, dynamic>;
-    }
-
-    double numField(List<String> keys) {
-      for (final k in keys) {
-        final v = root[k] ?? json[k];
-        if (v is num) return v.toDouble();
-        if (v is String) {
-          final parsed = double.tryParse(v);
-          if (parsed != null) return parsed;
-        }
-      }
-      return 0.0;
-    }
-
-    final couponSaving = numField(['couponSaving', 'couponDiscount']);
-    final offerSaving = numField(['offerSaving', 'offerDiscount']);
-    final discount = numField(['discount']);
-    final taxAmount = numField(['taxAmount', 'tax', 'vat']);
-    final grandTotal = numField(['grandTotal', 'total']);
-    final subtotal = numField(['subTotal', 'subtotal', 'total']);
-
-    return TicketQuote(
-      subtotal: subtotal,
-      couponSaving: couponSaving,
-      offerSaving: offerSaving,
-      discount: discount,
-      taxAmount: taxAmount,
-      grandTotal: grandTotal,
-    );
-  }
-}
 
 class OrderRepository {
   final ApiClient _client;
@@ -138,116 +73,69 @@ class OrderRepository {
     }
   }
 
-  /// Fetch full ticket details & metadata
+  /// Fetch full ticket details & metadata.
+  ///
+  /// Throws when the ticket cannot be read. It used to fall back to a sample
+  /// order, which put an invented order on screen in place of the customer's
+  /// own; the details screen keeps the order it already has instead.
   Future<OrderModel> getTicketById(String id) async {
-    try {
-      final response = await _client.get('/ticket/$id');
-      final rawMap = (response is Map && response['ticket'] != null)
-          ? response['ticket']
-          : (response is Map && response['response'] != null)
-              ? response['response']
-              : response;
-      return OrderModel.fromJson(rawMap as Map<String, dynamic>);
-    } catch (_) {
-      return kSampleOrders.firstWhere(
-        (o) => o.id == id,
-        orElse: () => kSampleOrders.first,
-      );
-    }
+    final response = await _client.get('/ticket/$id');
+    final rawMap = (response is Map && response['ticket'] != null)
+        ? response['ticket']
+        : (response is Map && response['response'] != null)
+            ? response['response']
+            : response;
+    return OrderModel.fromJson(rawMap as Map<String, dynamic>);
   }
 
-  /// Preview authoritative checkout totals (`dryRun: true`) via `POST /api/ticket`.
-  Future<TicketQuote?> previewTicketQuote({
-    required List<Map<String, dynamic>> items,
-    List<String>? codes,
-    String? code,
-    String? couponCode,
-    String? spot,
-    String? paymentMethod,
-  }) async {
-    final targetBizId = AppConstants.activeBusinessId;
-    final payload = <String, dynamic>{
-      'businessId': targetBizId,
-      'dryRun': true,
-      'ticketName': spot != null && spot.isNotEmpty ? 'Table $spot' : 'Online Order',
-      'items': items,
-      'paymentMethod': paymentMethod ?? 'cash',
-      if (codes != null && codes.isNotEmpty) 'codes': codes,
-      if (code != null && code.isNotEmpty) 'code': code,
-      if (couponCode != null && couponCode.isNotEmpty) 'couponCode': couponCode,
-    };
-
-    try {
-      final response = await _client.post('/ticket/', body: payload);
-      if (response is Map<String, dynamic>) {
-        return TicketQuote.fromJson(response);
-      }
-    } catch (e) {
-      dev.log('Ticket dryRun quote error: $e', name: 'OrderRepository');
-    }
-    return null;
-  }
-
-  /// Create checkout ticket / place order
+  /// Place the order with `POST /api/ticket`.
+  ///
+  /// This throws when the server does not take the order, with its reason in
+  /// [ApiException.message] (a bad code, the bill already open, and so on).
+  /// It must never hand back an order the server did not make: the customer
+  /// would believe the kitchen had it.
+  ///
+  /// There is no dry run here: the endpoint has no such option, and a table
+  /// customer's call adds to their open bill, so totals are worked out in the
+  /// app and the server's own figures come back on the ticket.
   Future<OrderModel> createTicket({
     required List<Map<String, dynamic>> items,
+    required double subtotal,
     required double totalAmount,
     String? spot,
     String? paymentMethod,
     String? note,
-    List<String>? codes,
-    String? code,
-    String? couponCode,
-    double discountAmount = 0,
+    String? offerCode,
+    List<String>? couponCodes,
   }) async {
-    final targetBizId = AppConstants.activeBusinessId;
     final payload = <String, dynamic>{
-      'businessId': targetBizId,
-      'ticketName': spot != null ? 'Table $spot' : 'Online Order',
+      'businessId': AppConstants.activeBusinessId,
+      'ticketName': spot != null && spot.isNotEmpty ? 'Table $spot' : 'Online Order',
       'items': items,
-      'total': totalAmount,
+      'total': subtotal,
       'grandTotal': totalAmount,
-      'discount': discountAmount,
       'paymentMethod': paymentMethod ?? 'cash',
-      'paidStatus': 'pending',
-      if (spot case final s?) 'table': s,
-      if (note case final n?) 'note': n,
-      if (codes != null && codes.isNotEmpty) 'codes': codes,
-      if (code != null && code.isNotEmpty) 'code': code,
-      if (couponCode != null && couponCode.isNotEmpty) 'couponCode': couponCode,
+      'paidStatus': 'unpaid',
+      if (spot case final s? when s.isNotEmpty) 'table': s,
+      if (note case final n? when n.trim().isNotEmpty) 'notes': n.trim(),
+      if (offerCode != null && offerCode.isNotEmpty) 'offerCode': offerCode,
+      if (couponCodes != null && couponCodes.isNotEmpty)
+        'couponCodes': couponCodes,
     };
 
-    try {
-      final response = await _client.post('/ticket/', body: payload);
-      final rawData = (response is Map && response['response'] != null)
-          ? response['response']
-          : (response is Map && response['ticket'] != null)
-              ? response['ticket']
-              : response;
+    final response = await _client.post('/ticket/', body: payload);
+    final rawData = (response is Map && response['response'] != null)
+        ? response['response']
+        : (response is Map && response['ticket'] != null)
+            ? response['ticket']
+            : (response is Map && response['data'] != null)
+                ? response['data']
+                : response;
 
-      if (rawData is Map<String, dynamic>) {
-        return OrderModel.fromJson(rawData);
-      }
-    } catch (e) {
-      dev.log('Error creating ticket API: $e', name: 'OrderRepository');
+    if (rawData is Map<String, dynamic>) {
+      return OrderModel.fromJson(rawData);
     }
-
-    return OrderModel(
-      id: 'ORD-${DateTime.now().millisecondsSinceEpoch.toString().substring(7)}',
-      date: 'Just Now',
-      status: OrderStatus.pending,
-      total: totalAmount,
-      items: items
-          .map((i) => OrderItem(
-                name: i['productName']?.toString() ?? i['name']?.toString() ?? 'Item',
-                qty: (i['quantity'] ?? i['qty'] as num?)?.toInt() ?? 1,
-                price: (i['unitPrice'] ?? i['price'] as num?)?.toDouble(),
-              ))
-          .toList(),
-      spot: spot,
-      paymentMethod: paymentMethod,
-      businessId: targetBizId,
-    );
+    throw ApiException('The order was not confirmed. Please try again.');
   }
 
   /// Send dine-in table request (water, waiter, food status, bill)

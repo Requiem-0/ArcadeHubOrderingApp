@@ -1,4 +1,5 @@
 import 'package:arcadehuborderingapp/core/brandkit/app_theme.dart';
+import 'package:arcadehuborderingapp/core/models/booking_availability.dart';
 import 'package:arcadehuborderingapp/core/models/booking_request.dart';
 import 'package:arcadehuborderingapp/core/repositories/auth_repository.dart';
 import 'package:arcadehuborderingapp/core/repositories/booking_repository.dart';
@@ -31,6 +32,12 @@ class _FakeBookings implements BookingRepository {
 
   @override
   Future<Set<DateTime>> unavailable({required String zoneId}) async => const {};
+
+  @override
+  Future<BookingAvailability?> availability({
+    required DateTime day,
+    String? productId,
+  }) async => null;
 }
 
 void main() {
@@ -73,7 +80,7 @@ void main() {
 
     await tester.tap(find.text('Reschedule'));
     await tester.pumpAndSettle();
-    expect(find.byKey(const Key('booking-hour-wheel')), findsOneWidget);
+    expect(find.byKey(const Key('booking-hour-picker')), findsOneWidget);
 
     await tester.enterText(find.byType(TextField), 'late');
     await tester.ensureVisible(find.text('Confirm Reschedule'));

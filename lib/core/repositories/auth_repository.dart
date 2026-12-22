@@ -10,6 +10,9 @@ class AuthRepository {
 
   AuthRepository(this._client);
 
+  /// The session token inside a login-style response, if there is one.
+  static String? tokenFrom(dynamic response) => _findToken(response);
+
   static String? _findToken(dynamic data) {
     if (data == null) return null;
     if (data is String) {

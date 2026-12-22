@@ -1,3 +1,4 @@
+import '../table/table_session_bar.dart';
 import 'dart:async';
 import 'dart:ui';
 import 'package:flutter/material.dart';
@@ -15,8 +16,6 @@ import '../../core/repositories/pos_repository.dart';
 import '../../core/utils/app_toast.dart';
 import '../../features/cart/cart_provider.dart';
 import '../../features/catalogue/data/product_model.dart';
-import '../../features/orders/data/order_model.dart';
-import '../../core/repositories/order_repository.dart';
 import '../../shared/widgets/app_drawer.dart';
 import '../../shared/widgets/app_network_image.dart';
 import '../../shared/widgets/app_logo.dart';
@@ -121,8 +120,36 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                       ],
                     ),
 
-                    // Hamburger Drawer Button
-                    Tooltip(
+                    // Scan the QR on a table, and the hamburger Drawer Button
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Tooltip(
+                          message: 'Scan your table',
+                          child: Material(
+                            color: colors.cardElevated,
+                            borderRadius: BorderRadius.circular(12),
+                            child: InkWell(
+                              onTap: () => context.push('/scan-table'),
+                              borderRadius: BorderRadius.circular(12),
+                              child: Container(
+                                width: 40,
+                                height: 40,
+                                decoration: BoxDecoration(
+                                  borderRadius: BorderRadius.circular(12),
+                                  border: Border.all(color: colors.border),
+                                ),
+                                child: Icon(
+                                  Icons.qr_code_scanner_rounded,
+                                  size: 20,
+                                  color: colors.primaryRed,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Tooltip(
                       message: 'Open menu',
                       child: Material(
                         color: colors.cardElevated,
@@ -176,6 +203,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                         ),
                       ),
                     ),
+                      ],
+                    ),
                   ],
                 ),
               ),
@@ -188,7 +217,9 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                   AppSpacing.gapV16,
 
                   // 0. Whatever is cooking right now
-                  const _ActiveOrderBanner(),
+
+                  // The table the customer scanned, with waiter / water / bill
+                  const TableSessionBar(),
 
                   // 1. Featured Zones Slider (Hero Discovery)
                   SizedBox(
@@ -267,7 +298,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                   const SizedBox(height: 20),
                   Padding(
                     padding: context.pagePadding,
-                    child: const _RotatingBentoGrid(),
+                    child: const _ZoneGrid(),
                   ),
 
                   // 6. Venue location
@@ -290,65 +321,6 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     ),
   );
 }
-}
-
-/// Shows the newest order that is still open, and nothing at all otherwise.
-class _ActiveOrderBanner extends ConsumerWidget {
-  const _ActiveOrderBanner();
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final colors = context.appColors;
-    final order = ref.watch(myOrdersProvider).maybeWhen(
-          data: (orders) => orders
-              .cast<OrderModel?>()
-              .firstWhere((o) => o!.status == OrderStatus.pending,
-                  orElse: () => null),
-          orElse: () => null,
-        );
-    if (order == null) return const SizedBox.shrink();
-
-    final label = order.invoice != null ? '#${order.invoice}' : '#${order.id}';
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
-      child: Material(
-        color: colors.primaryRed.withValues(alpha: 0.12),
-        borderRadius: BorderRadius.circular(16),
-        child: InkWell(
-          borderRadius: BorderRadius.circular(16),
-          onTap: () => context.push('/order/${order.id}', extra: order),
-          child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(16),
-              border: Border.all(color: colors.primaryRed.withValues(alpha: 0.4)),
-            ),
-            child: Row(
-              children: [
-                Icon(Icons.local_fire_department_rounded,
-                    size: 18, color: colors.primaryRed),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Text(
-                    'Order $label · Preparing',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: GoogleFonts.dmSans(
-                      fontSize: 13.5,
-                      fontWeight: FontWeight.w700,
-                      color: colors.textPrimary,
-                    ),
-                  ),
-                ),
-                Icon(Icons.chevron_right_rounded,
-                    size: 20, color: colors.primaryRed),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
 }
 
 /// Section Header Widget
@@ -556,96 +528,46 @@ class _MenuItemCard extends ConsumerWidget {
 
 /// Feature Grid Tile (3 columns, compact padding)
 
-class _RotatingBentoGrid extends StatefulWidget {
-  const _RotatingBentoGrid();
-
-  @override
-  State<_RotatingBentoGrid> createState() => _RotatingBentoGridState();
-}
-
-class _RotatingBentoGridState extends State<_RotatingBentoGrid> {
-  int _offset = 0;
-  Timer? _timer;
-
-  @override
-  void initState() {
-    super.initState();
-    _timer = Timer.periodic(const Duration(seconds: 5), (timer) {
-      if (mounted) {
-        setState(() {
-          _offset = (_offset + 1) % kArcadeExperiences.length;
-        });
-      }
-    });
-  }
-
-  @override
-  void dispose() {
-    _timer?.cancel();
-    super.dispose();
-  }
+class _ZoneGrid extends StatelessWidget {
+  const _ZoneGrid();
 
   @override
   Widget build(BuildContext context) {
-    final exps = List.generate(kArcadeExperiences.length, (i) {
-      return kArcadeExperiences[(i + _offset) % kArcadeExperiences.length];
-    });
-
-    return AnimatedSwitcher(
-      duration: const Duration(milliseconds: 600),
-      switchInCurve: Curves.easeOut,
-      switchOutCurve: Curves.easeIn,
-      transitionBuilder: (child, animation) {
-        return FadeTransition(
-          opacity: animation,
-          child: child,
-        );
-      },
-      child: Column(
-        key: ValueKey(_offset),
-        children: [
-          SizedBox(
-            height: 180, // Reduced from 220 (~20%)
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Expanded(
-                  flex: 2,
-                  child: _FeatureGridItem(exp: exps[0], isLarge: true),
-                ),
-                const SizedBox(width: 16),
-                Expanded(
-                  flex: 1,
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Expanded(child: _FeatureGridItem(exp: exps[1])),
-                      const SizedBox(height: 16),
-                      Expanded(child: _FeatureGridItem(exp: exps[2])),
-                    ],
-                  ),
-                ),
-              ],
-            ),
+    const gap = 16.0;
+    final exps = kArcadeExperiences;
+    final rows = <Widget>[];
+    for (var i = 0; i < exps.length; i += 2) {
+      if (rows.isNotEmpty) rows.add(const SizedBox(height: gap));
+      rows.add(
+        SizedBox(
+          // Grows with the text size so bigger fonts are not cut off.
+          height: MediaQuery.textScalerOf(context).scale(148),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Expanded(child: _FeatureGridItem(exp: exps[i], isLarge: true)),
+              const SizedBox(width: gap),
+              Expanded(
+                child: i + 1 < exps.length
+                    ? _FeatureGridItem(exp: exps[i + 1], isLarge: true)
+                    : const SizedBox.shrink(),
+              ),
+            ],
           ),
-          const SizedBox(height: 16),
-          SizedBox(
-            height: 80, // Reduced from 100 (20%)
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Expanded(child: _FeatureGridItem(exp: exps[3])),
-                const SizedBox(width: 16),
-                Expanded(child: _FeatureGridItem(exp: exps[4])),
-                const SizedBox(width: 16),
-                Expanded(child: _FeatureGridItem(exp: exps[5])),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
+        ),
+      );
+    }
+    return Column(children: rows);
   }
+}
+
+/// The zones grid on its own, so a test can lay it out without the home page.
+@visibleForTesting
+class ZoneGridForTest extends StatelessWidget {
+  const ZoneGridForTest({super.key});
+
+  @override
+  Widget build(BuildContext context) => const _ZoneGrid();
 }
 
 class _FeatureGridItem extends StatefulWidget {
@@ -658,28 +580,7 @@ class _FeatureGridItem extends StatefulWidget {
   State<_FeatureGridItem> createState() => _FeatureGridItemState();
 }
 
-class _FeatureGridItemState extends State<_FeatureGridItem> with SingleTickerProviderStateMixin {
-  late AnimationController _ctrl;
-  late Animation<double> _scale;
-
-  @override
-  void initState() {
-    super.initState();
-    _ctrl = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 150),
-    );
-    _scale = Tween<double>(begin: 1.0, end: 0.95).animate(
-      CurvedAnimation(parent: _ctrl, curve: Curves.easeInOut),
-    );
-  }
-
-  @override
-  void dispose() {
-    _ctrl.dispose();
-    super.dispose();
-  }
-
+class _FeatureGridItemState extends State<_FeatureGridItem> {
   @override
   Widget build(BuildContext context) {
     final colors = context.appColors;
@@ -689,21 +590,9 @@ class _FeatureGridItemState extends State<_FeatureGridItem> with SingleTickerPro
     final borderColor = colors.resolveZoneBorder(exp.color);
 
     return Listener(
-      onPointerDown: (_) {
-        HapticFeedback.lightImpact();
-        _ctrl.forward();
-      },
-      onPointerUp: (_) {
-        _ctrl.reverse();
-        context.push('/experience/${exp.id}');
-      },
-      onPointerCancel: (_) => _ctrl.reverse(),
-      child: AnimatedBuilder(
-        animation: _scale,
-        builder: (context, child) {
-          return Transform.scale(
-            scale: _scale.value,
-            child: Container(
+      onPointerDown: (_) => HapticFeedback.lightImpact(),
+      onPointerUp: (_) => context.push('/experience/${exp.id}'),
+      child: Container(
               clipBehavior: Clip.hardEdge,
               decoration: BoxDecoration(
                 color: colors.card,
@@ -751,9 +640,6 @@ class _FeatureGridItemState extends State<_FeatureGridItem> with SingleTickerPro
                   ),
                 ],
               ),
-            ),
-          );
-        },
       ),
     );
   }
@@ -764,24 +650,25 @@ class _FeatureGridItemState extends State<_FeatureGridItem> with SingleTickerPro
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
         Container(
-          padding: const EdgeInsets.all(10),
+          padding: const EdgeInsets.all(8),
           decoration: BoxDecoration(
             color: bgColor,
-            borderRadius: BorderRadius.circular(16),
+            borderRadius: BorderRadius.circular(14),
             border: Border.all(
               color: fgColor.withValues(alpha: colors.isDark ? 0.25 : 0.22),
               width: 1.2,
             ),
           ),
-          child: Icon(exp.iconData, color: fgColor, size: 34),
+          child: Icon(exp.iconData, color: fgColor, size: 28),
         ),
         Column(
           crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
           children: [
             Text(
               exp.name,
               style: GoogleFonts.outfit(
-                fontSize: 19,
+                fontSize: 17,
                 fontWeight: FontWeight.w900,
                 color: colors.textPrimary,
                 height: 1.1,
@@ -793,10 +680,12 @@ class _FeatureGridItemState extends State<_FeatureGridItem> with SingleTickerPro
             Text(
               exp.subtitle.split('·').first.trim(),
               style: GoogleFonts.dmSans(
-                fontSize: 12.5,
+                fontSize: 12,
                 fontWeight: FontWeight.w600,
                 color: colors.textSecondary,
               ),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
             ),
           ],
         ),
@@ -859,23 +748,7 @@ class _FeaturedZoneCard extends StatelessWidget {
     return AnimatedBuilder(
       animation: pageController,
       builder: (context, child) {
-        double pageOffset = 0;
-        if (pageController.position.haveDimensions) {
-          pageOffset = pageController.page! - index;
-        } else {
-          pageOffset = (pageController.initialPage - index).toDouble();
-        }
-
-        // Fade effect for non-active cards
-        final opacity = (1 - (pageOffset.abs() * 0.3)).clamp(0.0, 1.0);
-        // Slight scale for non-active cards
-        final scale = (1 - (pageOffset.abs() * 0.1)).clamp(0.8, 1.0);
-
-        return Transform.scale(
-          scale: scale,
-          child: Opacity(
-            opacity: opacity,
-            child: GestureDetector(
+        return GestureDetector(
               onTap: () => context.push('/experience/${exp.id}'),
               child: Container(
                 margin: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
@@ -923,7 +796,6 @@ class _FeaturedZoneCard extends StatelessWidget {
                         // Parallax Photographic Background
                         AppNetworkImage(
                           url: feature.imageUrl,
-                          alignment: Alignment(pageOffset * 0.8, 0),
                         ),
                         
                         // Gradient overlay to make text readable (Wonderous style)
@@ -1047,8 +919,6 @@ class _FeaturedZoneCard extends StatelessWidget {
                   ),
                 ),
               ),
-            ),
-          ),
         );
       },
     );

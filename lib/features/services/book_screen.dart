@@ -86,8 +86,7 @@ class _BookScreenState extends ConsumerState<BookScreen> {
                     title: 'Bookings did not load',
                     subtitle: 'Check your connection and try again.',
                     action: TextButton(
-                      onPressed: () =>
-                          ref.invalidate(bookableServicesProvider),
+                      onPressed: () => ref.invalidate(bookableServicesProvider),
                       child: Text(
                         'Try again',
                         style: TextStyle(color: colors.primaryRed),
@@ -115,7 +114,10 @@ class _BookScreenState extends ConsumerState<BookScreen> {
                       : null;
                   final shown = picked == null
                       ? groups
-                      : [for (final g in groups) if (g.zone?.id == picked) g];
+                      : [
+                          for (final g in groups)
+                            if (g.zone?.id == picked) g,
+                        ];
 
                   return Column(
                     children: [
@@ -126,26 +128,35 @@ class _BookScreenState extends ConsumerState<BookScreen> {
                           onPick: (id) => setState(() => _zoneId = id),
                         ),
                       Expanded(
-                        child: ListView(
-                          padding: EdgeInsets.fromLTRB(
-                            gutter,
-                            16,
-                            gutter,
-                            AppConstants.bottomNavHeight + 40,
-                          ),
-                          children: [
-                            for (final group in shown) ...[
-                              if (group.zone != null) ...[
-                                _ZoneHeading(
-                                  zone: group.zone!,
-                                  count: group.services.length,
-                                ),
-                                const SizedBox(height: 10),
+                        // Pull down to ask the POS again, for a service or
+                        // photo that changed while the app was open.
+                        child: RefreshIndicator(
+                          onRefresh: () async {
+                            ref.invalidate(bookableServicesProvider);
+                            await ref.read(bookableServicesProvider.future);
+                          },
+                          child: ListView(
+                            physics: const AlwaysScrollableScrollPhysics(),
+                            padding: EdgeInsets.fromLTRB(
+                              gutter,
+                              16,
+                              gutter,
+                              AppConstants.bottomNavHeight + 40,
+                            ),
+                            children: [
+                              for (final group in shown) ...[
+                                if (group.zone != null) ...[
+                                  _ZoneHeading(
+                                    zone: group.zone!,
+                                    count: group.services.length,
+                                  ),
+                                  const SizedBox(height: 10),
+                                ],
+                                _ServiceList(group: group),
+                                const SizedBox(height: 22),
                               ],
-                              _ServiceList(group: group),
-                              const SizedBox(height: 22),
                             ],
-                          ],
+                          ),
                         ),
                       ),
                     ],
@@ -440,8 +451,11 @@ class _ServiceCard extends StatelessWidget {
                       const SizedBox(height: 4),
                       Row(
                         children: [
-                          Icon(Icons.schedule_rounded,
-                              size: 12, color: colors.textMuted),
+                          Icon(
+                            Icons.schedule_rounded,
+                            size: 12,
+                            color: colors.textMuted,
+                          ),
                           const SizedBox(width: 4),
                           Flexible(
                             child: Text(
@@ -540,8 +554,11 @@ class _ServiceCard extends StatelessWidget {
                                   ),
                                 ),
                                 const SizedBox(width: 3),
-                                Icon(Icons.arrow_forward_rounded,
-                                    size: 14, color: ink),
+                                Icon(
+                                  Icons.arrow_forward_rounded,
+                                  size: 14,
+                                  color: ink,
+                                ),
                               ],
                             ),
                           ),

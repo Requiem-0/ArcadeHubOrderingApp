@@ -17,7 +17,7 @@ class PriceText extends StatelessWidget {
   });
 
   String _format(double n) =>
-      '${AppConstants.currencySymbol} ${n.toStringAsFixed(0)}';
+      '${AppConstants.currencySymbol} ${AppConstants.amount(n)}';
 
   @override
   Widget build(BuildContext context) {

@@ -1,7 +1,7 @@
 // lib/features/cart/cart_provider.dart
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import '../../core/constants.dart';
 import '../../core/models/promotion.dart';
+import '../../core/models/tax_settings.dart';
 import '../../core/repositories/auth_repository.dart';
 import '../../core/repositories/promotion_repository.dart';
 import '../catalogue/data/product_model.dart';
@@ -22,8 +22,14 @@ class CartItem {
     required this.quantity,
   });
 
-  /// Base price of the product or specific variant
-  double get itemPrice => variant?.price ?? product.effectivePrice;
+  /// The price before any discount, without add-ons.
+  double get listUnitPrice => variant?.price ?? product.listPrice;
+
+  /// Base price of the product or specific variant, after the product's own
+  /// discounts (which apply to a variant's price too).
+  double get itemPrice => variant != null
+      ? product.discountedPrice(variant!.price)
+      : product.effectivePrice;
 
   /// Total price of all selected add-ons for a single unit
   double get addonsPrice {
@@ -76,22 +82,30 @@ class CartItem {
     );
   }
 
-  /// Payload shape accepted by `/api/offers/validate`, `/api/coupons/validate`,
-  /// and `/api/ticket`.
+  /// One order line in the shape `POST /api/ticket` accepts. That endpoint
+  /// rejects any field it does not list (`productId`, `name`, `qty`, `price`
+  /// and the like), and the same lines are read by `/api/offers/validate` and
+  /// `/api/coupons/validate`. Prices are only a hint: the server prices from
+  /// its own catalogue.
   Map<String, dynamic> toApiItem() => {
         'product': product.id,
-        'productId': product.id,
         'productName': displayName,
-        'name': displayName,
         'quantity': quantity,
-        'qty': quantity,
         'unitPrice': unitPrice,
-        'price': unitPrice,
-        if (variant != null && variant!.id.isNotEmpty) 'variant': variant!.id,
-        if (variant != null && variant!.id.isNotEmpty) 'variantId': variant!.id,
-        if (variant != null && variant!.label.isNotEmpty)
-          'variantLabel': variant!.label,
-        if (addons.isNotEmpty) 'addons': addons,
+        if (variant != null && variant!.groupId.isNotEmpty)
+          'variant': variant!.groupId,
+        if (variant != null && variant!.id.isNotEmpty)
+          'variantItems': {
+            '_id': variant!.id,
+            'name': variant!.label,
+            'quantity': 1,
+            'unitPrice': variant!.price,
+          },
+        if (addons.isNotEmpty)
+          'addons': [
+            for (final e in addons.entries)
+              {'addonId': e.key, 'quantity': e.value},
+          ],
         if (addonsDescription != null) 'note': addonsDescription,
       };
 }
@@ -486,32 +500,88 @@ final cartPromoProvider =
   return CartPromoNotifier(ref);
 });
 
-/// Derived: Cart VAT amount (taxable * VAT rate)
-final cartVatProvider = Provider<double>((ref) {
-  final subtotal = ref.watch(cartSubtotalProvider);
-  final promoDiscount = ref.watch(cartPromoProvider).totalDiscount;
-  final activeDiscount = AppConstants.isDiscountActiveNow();
-  final discountAmount = promoDiscount > 0
-      ? promoDiscount
-      : (activeDiscount
-          ? (subtotal * ((AppConstants.discountPercentage ?? 10) / 100))
-              .roundToDouble()
-          : 0.0);
-  final taxable = (subtotal - discountAmount).clamp(0.0, double.infinity);
-  return (taxable * AppConstants.vatRate).roundToDouble();
+/// What a cart comes to, worked out the way the server prices an order, so
+/// the figure on screen is as close as it can be to the ticket's own.
+class CartPricing {
+  /// Lines after the products' own discounts, add-ons included.
+  final double subtotal;
+
+  /// Offer and coupon savings.
+  final double discount;
+  final double tax;
+
+  /// What is payable: subtotal less discount, plus tax when it is added on top.
+  final double grandTotal;
+
+  const CartPricing({
+    required this.subtotal,
+    required this.discount,
+    required this.tax,
+    required this.grandTotal,
+  });
+
+  static double _cents(double v) => (v * 100).roundToDouble() / 100;
+
+  /// The server's order of working, checked against a live ticket:
+  /// 1. each line is its price less the product's own discount;
+  /// 2. an offer's or coupon's saving comes off the whole bill, and each
+  ///    line bears its share in proportion to its list price (add-ons aside);
+  /// 3. tax is charged on the taxable lines after both, add-ons only if the
+  ///    venue taxes them.
+  factory CartPricing.of(
+    Iterable<CartItem> items, {
+    required double discount,
+    required TaxSettings taxSettings,
+  }) {
+    final lines = items.toList();
+    final subtotal = lines.fold<double>(0.0, (s, i) => s + i.totalPrice);
+    final saving = discount.clamp(0.0, subtotal);
+    final listTotal =
+        lines.fold<double>(0.0, (s, i) => s + i.listUnitPrice * i.quantity);
+
+    var taxable = 0.0;
+    for (final i in lines) {
+      if (!i.product.isTaxable) continue;
+      final share =
+          listTotal > 0 ? (i.listUnitPrice * i.quantity) / listTotal : 0.0;
+      var base = i.itemPrice * i.quantity;
+      if (taxSettings.taxesAddons) base += i.addonsPrice * i.quantity;
+      taxable += (base - saving * share).clamp(0.0, double.infinity);
+    }
+
+    final net = subtotal - saving;
+    final rate = taxSettings.rate;
+    final tax = taxSettings.inclusive
+        ? taxable * rate / (1 + rate)
+        : taxable * rate;
+    return CartPricing(
+      subtotal: _cents(subtotal),
+      discount: _cents(saving),
+      tax: _cents(tax),
+      grandTotal: _cents(taxSettings.inclusive ? net : net + tax),
+    );
+  }
+}
+
+/// Offer and coupon savings on the cart. Only what the server has confirmed:
+/// the app invents no discount of its own.
+final cartDiscountProvider = Provider<double>(
+  (ref) => ref.watch(cartPromoProvider).totalDiscount,
+);
+
+final cartPricingProvider = Provider<CartPricing>((ref) {
+  return CartPricing.of(
+    ref.watch(cartProvider).values,
+    discount: ref.watch(cartDiscountProvider),
+    taxSettings:
+        ref.watch(taxSettingsProvider).valueOrNull ?? TaxSettings.fallback,
+  );
 });
 
-/// Derived: Cart grand total (subtotal - discount + VAT)
-final cartGrandTotalProvider = Provider<double>((ref) {
-  final subtotal = ref.watch(cartSubtotalProvider);
-  final promoDiscount = ref.watch(cartPromoProvider).totalDiscount;
-  final activeDiscount = AppConstants.isDiscountActiveNow();
-  final discountAmount = promoDiscount > 0
-      ? promoDiscount
-      : (activeDiscount
-          ? (subtotal * ((AppConstants.discountPercentage ?? 10) / 100))
-              .roundToDouble()
-          : 0.0);
-  final vat = ref.watch(cartVatProvider);
-  return ((subtotal - discountAmount).clamp(0.0, double.infinity)) + vat;
-});
+/// Derived: tax on the cart.
+final cartVatProvider =
+    Provider<double>((ref) => ref.watch(cartPricingProvider).tax);
+
+/// Derived: Cart grand total (subtotal - discount + tax)
+final cartGrandTotalProvider =
+    Provider<double>((ref) => ref.watch(cartPricingProvider).grandTotal);
